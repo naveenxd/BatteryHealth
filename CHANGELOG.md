@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.3.2] - 2026-12-27
+
+### Fixed
+- **Live `batterystats` ADB permissions**: declared `android.permission.BATTERY_STATS` in `AndroidManifest.xml` and added `INTERACT_ACROSS_USERS` and `BATTERY_STATS` to `AdbAccess.COMMAND` (fixing `Security exception: MATCH_ANY_USER flag requires INTERACT_ACROSS_USERS permission` on Android 17 / ColorOS 17 devices) (#1, @amitxd75).
+- **Permission-specific ADB failure notices & import race**: expanded `AdbAccess.fetchCheckin()` denial detection (including `security exception` and generic `requires ... permission` errors) to report which permission is missing, shared `AdbAccess.DEFAULT_DENIAL` across Advanced Mode and Top Battery Use, and added request versioning so stale ADB checks cannot overwrite newer file-import results (#1).
+
+### Changed
+- **Notice banner readability**: changed the in-app notice surface from a pill to a rounded rectangle (`20.dp`) with centered text capped at 3 lines so longer error messages stay readable (#1).
+
 ## [v1.3.1] - 2026-12-27
 
 ### Added
