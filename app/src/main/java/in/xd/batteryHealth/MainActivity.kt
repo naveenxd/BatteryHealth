@@ -79,6 +79,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -257,7 +259,7 @@ fun AppRoot() {
                                 repo.clearNotice()
                             }
                             Surface(
-                                shape = PillShape,
+                                shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.inverseSurface,
                                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                                 tonalElevation = 6.dp,
@@ -266,7 +268,10 @@ fun AppRoot() {
                                 Text(
                                     notice,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                                    style = MaterialTheme.typography.labelLarge
+                                    style = MaterialTheme.typography.labelLarge,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

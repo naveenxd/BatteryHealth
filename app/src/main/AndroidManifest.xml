@@ -16,6 +16,8 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.DUMP"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.BATTERY_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <queries>
         <intent>

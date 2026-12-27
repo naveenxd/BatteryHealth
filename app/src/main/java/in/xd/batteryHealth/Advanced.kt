@@ -102,9 +102,28 @@ object AdvancedParser {
 }
 
 object AdbAccess {
-    const val COMMAND = "adb shell pm grant in.xd.batteryHealth android.permission.DUMP\nadb shell pm grant in.xd.batteryHealth android.permission.PACKAGE_USAGE_STATS\nadb shell appops set in.xd.batteryHealth GET_USAGE_STATS allow"
+    private const val PKG = "in.xd.batteryHealth"
+    const val DEFAULT_DENIAL = "ADB permission not granted yet."
 
-    /** Reads batterystats through the app's own ADB-granted DUMP permission. Call off the main thread. */
+    private val GRANTS = listOf(
+        "pm grant $PKG android.permission.DUMP",
+        "pm grant $PKG android.permission.BATTERY_STATS",
+        "pm grant $PKG android.permission.INTERACT_ACROSS_USERS",
+        "pm grant $PKG android.permission.PACKAGE_USAGE_STATS",
+        "appops set $PKG GET_USAGE_STATS allow",
+    )
+
+    val COMMAND: String = GRANTS.joinToString("\n") { "adb shell $it" }
+
+    private val DENIAL_HINTS = listOf(
+        "interact_across_users" to "Missing INTERACT_ACROSS_USERS permission",
+        "battery_stats" to "Missing BATTERY_STATS permission",
+        "package_usage_stats" to "Missing Usage Access permission",
+        "get_usage_stats" to "Missing Usage Access permission",
+        "android.permission.dump" to "Missing DUMP permission",
+    )
+
+    /** Reads batterystats through the app's own ADB-granted DUMP/BATTERY_STATS permissions. Call off the main thread. */
     fun fetchCheckin(): Result<String> = runCatching {
         val process = ProcessBuilder("dumpsys", "batterystats", "--checkin")
             .redirectErrorStream(true)
@@ -112,12 +131,18 @@ object AdbAccess {
         val text = process.inputStream.bufferedReader().use { it.readText() }
         val finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)
         if (!finished) process.destroy()
-        val lower = text.lowercase()
+        val trimmed = text.trim()
+        val lower = trimmed.lowercase()
         if (!finished) error("batterystats timed out")
-        if (lower.contains("permission denial") || lower.contains("requires android.permission") || lower.contains("not allowed")) {
-            error("ADB permission is not granted yet")
+        if (lower.contains("permission denial") ||
+            lower.contains("security exception") ||
+            lower.contains("requires android.permission") ||
+            (lower.contains("requires ") && lower.contains("permission")) ||
+            lower.contains("not allowed")
+        ) {
+            error(DENIAL_HINTS.firstOrNull { lower.contains(it.first) }?.second ?: DEFAULT_DENIAL)
         }
-        if (text.isBlank()) error("batterystats returned no data")
+        if (trimmed.isBlank()) error("batterystats returned no data")
         if (lower.contains("no baterystats") || lower.contains("unable to find battery stats")) error("batterystats service is not available")
         text
     }

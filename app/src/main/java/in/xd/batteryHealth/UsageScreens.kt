@@ -1044,7 +1044,7 @@ fun TopBatteryUseScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
                 val res = withContext(Dispatchers.IO) { AdbAccess.fetchCheckin() }
                 refreshing = false
                 res.onSuccess { repo.showNotice(repo.parseAdvanced(it, "Live via ADB")) }
-                    .onFailure { repo.showNotice("ADB permission needed. Open Advanced Mode.") }
+                    .onFailure { repo.showNotice(it.message ?: AdbAccess.DEFAULT_DENIAL) }
             }
         })
         SectionLabel("Apps")
