@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.5.1] - 2026-12-28
+
+### Fixed
+- **In-app updater stalls & stuck progress**: moved downloads onto an app-scoped coroutine so rotation, sheet dismissal, or navigation cannot kill them, stopped blocking the IO loop on the main thread, added `Accept-Encoding: identity` with `15s` read timeouts, and added automatic HTTP `Range` resume retries (`206 Partial Content`) with atomic `.part` → `.apk` promotion.
+- **Cancel download & sheet unlock**: added an active **Cancel** button that immediately disconnects a stalled socket, and allowed dismissing the update sheet while downloading.
+
+### Added
+- **Live byte progress**: shows downloaded size (`MB / MB`) in the update bottom sheet, **Settings → About**, and **Changelog**.
+
 ## [v1.5.0] - 2026-12-28
 
 ### Added
