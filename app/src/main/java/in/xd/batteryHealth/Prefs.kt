@@ -88,6 +88,9 @@ class Prefs(context: Context) {
     var dismissedUpdateTag: String
         get() = sp.getString("dismissed_update_tag", "") ?: ""
         set(v) = sp.edit().putString("dismissed_update_tag", v).apply()
+    var notifiedUpdateTag: String
+        get() = sp.getString("notified_update_tag", "") ?: ""
+        set(v) = sp.edit().putString("notified_update_tag", v).apply()
     var paired: Boolean
         get() = sp.getBoolean("paired", false)
         set(v) = sp.edit().putBoolean("paired", v).apply()
