@@ -421,9 +421,16 @@ private fun MainShell(
     barStates: List<TopAppBarState>
 ) {
     BackHandler(enabled = canGoBack, onBack = onBack)
+    val scope = rememberCoroutineScope()
     val selectedIndex = tabIndex.coerceIn(0, MainTab.entries.size - 1)
     val isCharging = repo.snapshot.charging && !repo.snapshot.full
     val showLabels = remember(repo.prefsVersion) { repo.prefs.showNavLabels }
+    val onReselect: (Int) -> Unit = { idx ->
+        scope.launch {
+            scrollStates.getOrNull(idx)?.animateScrollTo(0)
+            barStates.getOrNull(idx)?.heightOffset = 0f
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val wide = maxWidth >= 600.dp
@@ -438,7 +445,7 @@ private fun MainShell(
                         val selected = index == selectedIndex
                         NavigationRailItem(
                             selected = selected,
-                            onClick = { onTab(index) },
+                            onClick = { if (selected) onReselect(index) else onTab(index) },
                             icon = {
                                 Box {
                                     Icon(if (selected) t.selectedIcon else t.unselectedIcon, contentDescription = t.label)
@@ -476,6 +483,7 @@ private fun MainShell(
                     isCharging = isCharging,
                     showLabels = showLabels,
                     onSelect = onTab,
+                    onReselect = onReselect,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -522,6 +530,7 @@ private fun FloatingExpressiveNavBar(
     isCharging: Boolean,
     showLabels: Boolean,
     onSelect: (Int) -> Unit,
+    onReselect: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -663,6 +672,8 @@ private fun FloatingExpressiveNavBar(
                                 if (idx != selectedIndex) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(idx)
+                                } else {
+                                    onReselect(idx)
                                 }
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
