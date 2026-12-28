@@ -432,36 +432,106 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
 @Composable
 fun HowMeasuredScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     val h = repo.health
+    val s = repo.snapshot
+    val sem = batteryColors
+    val isChargingLive = s.charging && !s.full
+    val heroBg = if (isChargingLive) sem.healthyContainer else MaterialTheme.colorScheme.primaryContainer
+    val heroInk = if (isChargingLive) sem.onHealthyContainer else MaterialTheme.colorScheme.onPrimaryContainer
     SubScreen(title = "How It's Measured", subtitle = "Weighted multi-source model", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
-        AppHero(sharedKey = "hero_health") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OrganicHealthGauge(
-                    progress = h.healthPct?.let { (it / 100.0).toFloat().coerceIn(0f, 1.05f) },
-                    displayText = h.healthPct?.roundToInt()?.toString() ?: "—",
-                    subtitle = "Health",
-                    size = 112.dp,
-                    accentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        AppHero(
+            container = heroBg,
+            contentColor = heroInk,
+            accentGlow = heroInk.copy(alpha = 0.08f),
+            sharedKey = "hero_health"
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BatteryHealthCell(
+                    healthPct = h.healthPct?.toFloat(),
+                    liveLevelPct = s.level,
+                    charging = isChargingLive,
+                    accentColor = heroInk,
+                    containerColor = heroBg,
+                    waveHighlightColor = if (isChargingLive) sem.charging else heroInk
                 )
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        h.capacityInt?.let { "${Calc.fmtInt(it)} mAh" } ?: "Not measured",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        h.originalMah?.let { "of ${Calc.fmtInt(it.roundToInt())} mAh rated" } ?: "Rated unknown",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        h.confidence.ifBlank { if (h.healthPct != null) "From charge counter" else "Charge to 100% once" },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    if (h.healthPct != null) {
+                        val badge = when {
+                            h.healthPct >= 90 -> "Like New"
+                            h.healthPct >= 80 -> "Healthy"
+                            else -> "Degraded"
+                        }
+                        Pill(
+                            text = badge,
+                            container = heroInk.copy(alpha = 0.14f),
+                            content = heroInk,
+                            icon = if (h.healthPct >= 80) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            RollingDigits(
+                                text = h.healthPct.roundToInt().toString(),
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontFamily = GoogleSansDisplay,
+                                    fontSize = 54.sp,
+                                    lineHeight = 54.sp,
+                                    letterSpacing = (-2.0).sp
+                                ),
+                                color = heroInk,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "%",
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = GoogleSansDisplay),
+                                color = heroInk.copy(alpha = 0.78f),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        val capText = h.capacityInt?.let { Calc.fmtInt(it) }
+                        val origText = h.originalMah?.let { Calc.fmtInt(it.roundToInt()) }
+                        Text(
+                            when {
+                                capText != null && origText != null -> "$capText / $origText mAh"
+                                capText != null -> "$capText mAh estimated"
+                                else -> "Battery health"
+                            },
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = heroInk.copy(alpha = 0.94f),
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            h.confidence.ifBlank { "From charge counter" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = heroInk.copy(alpha = 0.80f),
+                            maxLines = 2
+                        )
+                    } else {
+                        Pill(
+                            text = if (h.tooLow) "Below 50%" else "Calibrating",
+                            container = heroInk.copy(alpha = 0.14f),
+                            content = heroInk
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Not measured",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = GoogleSansDisplay,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = heroInk
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Charge to 100% once to measure capacity.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = heroInk.copy(alpha = 0.82f)
+                        )
+                    }
                 }
             }
         }
