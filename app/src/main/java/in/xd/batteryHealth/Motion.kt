@@ -100,9 +100,9 @@ fun StableSwapText(
     fontWeight: FontWeight? = null,
     maxLines: Int = 2
 ) {
-    val key = remember(text) { wordingKey(text) }
     AnimatedContent(
-        targetState = key,
+        targetState = text,
+        contentKey = { wordingKey(it) },
         modifier = modifier,
         transitionSpec = {
             fadeIn(ExpressiveMotion.effectsTween(220))
@@ -110,9 +110,9 @@ fun StableSwapText(
                 .using(SizeTransform(clip = false))
         },
         label = "stable-swap"
-    ) { _ ->
+    ) { value ->
         Text(
-            text = text,
+            text = value,
             style = style.tabular(),
             color = color,
             fontWeight = fontWeight,
