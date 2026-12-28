@@ -45,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -267,15 +266,7 @@ fun ChargeHistoryScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
 
             // Group sessions cleanly by local day (Today / Yesterday / date)
             val grouped = remember(sessions) {
-                val now = Calendar.getInstance()
-                sessions.groupBy { s ->
-                    val c = Calendar.getInstance().apply { timeInMillis = s.start }
-                    when {
-                        now.get(Calendar.YEAR) == c.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR) -> "Today"
-                        now.get(Calendar.YEAR) == c.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) - c.get(Calendar.DAY_OF_YEAR) == 1 -> "Yesterday"
-                        else -> Calc.fmtShortDate(s.start)
-                    }
-                }
+                sessions.groupBy { s -> dayGroupLabel(s.start) }
             }
             grouped.forEach { (dayLabel, dayList) ->
                 SectionLabel(dayLabel)
