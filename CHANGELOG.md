@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.5.0] - 2026-12-28
+
+### Added
+- **5 new home screen widgets**: replaced the old widgets with `Battery Pill` (2×1), `Health Cell` (2×2), `Telemetry Strip` (4×1 with thermal tinting), `Battery Dashboard` (4×2 with wavy charging bar), and `Top Drain Apps` (4×2 with share bars). Each tile opens its matching screen directly, with separate light, dark, and dynamic color tokens.
+- **Hold-and-drag bottom bar scrubbing**: slide across the floating bottom bar to preview tabs with haptics while keeping the exact capsule design.
+- **Re-tap tab to scroll top**: tapping the active tab smoothly scrolls back to the top and expands the header.
+- **Post-update What's new sheet**: automatically opens once after updating so highlights are easy to spot.
+- **Weekly summary strip**: glanceable `Avg screen on`, `Night drain`, and `Charges` summary in History → All.
+- **80% benchmark label**: added a subtle `80%` marker beside the dashed line in the Health cell so it is clearly distinct from your live fill.
+
+### Changed
+- **Upgraded charging hero cell**: layered liquid meniscus waves, vertical shimmer, 12 rim-lit wobbling bubbles with pop ripples, and a pulsing bolt halo while charging.
+- **Collapsing flexible tab headers**: smooth scrolling title transitions across `Health`, `Charge`, `Drain`, and `History`.
+- **Navigation polish**: switched `Drain` to a clearer trending-down icon, switched top-bar Settings to a gear icon, and added a universal back stack across tabs and sub-screens.
+- **Updater & Changelog polish**: moved Changelog to **Settings → Changelog**, added ETag caching, remote release dates, a smooth download progress bar, a refresh spinner, and a redesigned update sheet.
+- **Instant widget sync**: widgets now update immediately on plug/unplug, level, charging state, or thermal changes instead of waiting for the 15-second throttle.
+
+### Fixed
+- **API 36 deprecation cleanup**: switched `AppOpsManager` checks to `checkOpNoThrow` on Android 16+ and upgraded `ModalBottomSheet` state handling.
+- **How It's Measured & Drain graph clarity**: matched the hero cell design to Home and sharpened the contrast between the graph title and drag hint.
+- **CI release workflow**: upgraded GitHub Actions to current majors.
+
 ## [v1.4.1] - 2026-12-28
 
 ### Changed
