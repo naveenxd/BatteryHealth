@@ -80,6 +80,7 @@ class AppRepo private constructor(context: Context) {
     private var lastPointsAt = 0L
     private var lastTimelineAt = 0L
     private var lastWidgetUpdate = 0L
+    private var lastWidgetKey = ""
     private var timelineCache: List<TimelinePoint> = TimelinePoint.decode(prefs.timelinePoints)
     private val recentCurrents = ArrayDeque<Pair<Long, Double>>()
 
@@ -852,7 +853,9 @@ class AppRepo private constructor(context: Context) {
         if (prefs.monitor) {
             runCatching { Notifications.showMonitor(appContext, this, snap, prefs) }
         }
-        if (now - lastWidgetUpdate >= 15_000L) {
+        val widgetKey = "${snap.plugged}:${snap.charging}:${snap.full}:${snap.level}:${thermalStatus}"
+        if (widgetKey != lastWidgetKey || now - lastWidgetUpdate >= 15_000L) {
+            lastWidgetKey = widgetKey
             lastWidgetUpdate = now
             runCatching { WidgetUpdater.updateAll(appContext) }
         }
