@@ -54,14 +54,11 @@ import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InfoScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState = rememberScrollState()) {
+fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     repo.uiVersion
     val s = repo.snapshot
     val prefs = repo.prefs
     val sem = batteryColors
-    val now = System.currentTimeMillis()
-    val active = repo.activeDischarge?.takeIf { it.end == 0L }
-    val rec = if (s.plugged) repo.lastDischarge else (active ?: repo.lastDischarge)
     val countedCycles = remember(repo.sessions, repo.activeSession) {
         (repo.sessions + listOfNotNull(repo.activeSession)).sumOf { ((it.endLevel - it.startLevel).coerceAtLeast(0)) / 100.0 }
     }
@@ -73,22 +70,17 @@ fun InfoScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState =
     val heatLabel = Calc.heatInfo(s.tempC, repo.thermalStatus).first
     var showNotes by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = Spacing.md)
-            .padding(bottom = Spacing.bottomBarClearance)
-            .navigationBarsPadding()
-    ) {
-        PageHeader(
-            title = "Battery Info",
-            kicker = "${Build.MANUFACTURER} ${Build.MODEL}",
-            action = {
+    SubScreen(
+        title = "Hardware & Chip Info",
+        subtitle = "${Build.MANUFACTURER} ${Build.MODEL}",
+        onBack = onBack,
+        actions = {
+            Box(Modifier.padding(end = 8.dp)) {
                 TonalIconButton(Icons.Rounded.Info, "Reading notes", onClick = { showNotes = true })
             }
-        )
-        Spacer(Modifier.height(8.dp))
+        }
+    ) {
+        Spacer(Modifier.height(6.dp))
 
         // Live Hardware Hero Banner
         AppHero(modifier = Modifier.staggeredEnter(0)) {
@@ -216,63 +208,6 @@ fun InfoScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState =
             )
         }
 
-        // Since Unplug summary with split drain rates & visual bar
-        if (rec != null) {
-            SectionLabel("Since Unplug", action = "Details", onAction = { open("discharge:${rec.start}") })
-            val split = repo.drainSplit(rec, now, s.level)
-            val screenOff = split.screenOffMs
-            val deep = rec.liveDeepSleepMs(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis()).coerceAtMost(screenOff)
-            val offAwake = (screenOff - deep).coerceAtLeast(0L)
-            val endLevel = if (rec.end == 0L) (s.level ?: rec.endLevel) else rec.endLevel
-            val drop = max(0, rec.startLevel - endLevel)
-            val totalParts = (split.screenOnMs + offAwake + deep).coerceAtLeast(1L).toFloat()
-
-            AppCard(
-                modifier = Modifier.staggeredEnter(4),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                onClick = { open("discharge:${rec.start}") },
-                padding = PaddingValues(16.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${rec.startLevel}% → $endLevel% (−$drop%)",
-                        style = MaterialTheme.typography.titleMedium.tabular(),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        Calc.fmtDurationCompact(split.totalMs),
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                SplitBar(
-                    listOf(
-                        (split.screenOnMs / totalParts) to sem.screenOn,
-                        (offAwake / totalParts) to sem.caution,
-                        (deep / totalParts) to sem.deepSleep
-                    ),
-                    height = 10.dp
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoMiniCol("Screen on", Calc.fmtDurationCompact(split.screenOnMs), sem.screenOn, Modifier.weight(1f))
-                    InfoMiniCol("Awake off", Calc.fmtDurationCompact(offAwake), sem.caution, Modifier.weight(1f))
-                    InfoMiniCol("Deep sleep", Calc.fmtDurationCompact(deep), sem.deepSleep, Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(12.dp))
-                DividerLine()
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoMiniRate("Combined", split.overallPctPerHr?.let { "${Calc.fmtNumber(it)}%/h" } ?: "—", Modifier.weight(1f))
-                    InfoMiniRate("Screen on", split.screenOnPctPerHr?.let { "${Calc.fmtNumber(it)}%/h" } ?: "—", Modifier.weight(1f))
-                    InfoMiniRate("Screen off", split.screenOffPctPerHr?.let { "${Calc.fmtNumber(it)}%/h" } ?: "—", Modifier.weight(1f))
-                }
-            }
-        }
-
         SectionLabel("Device")
         GroupedContainer(1) { _, shape ->
             GroupedActionTile(
@@ -291,8 +226,7 @@ fun InfoScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState =
                 Text("Reading Notes", style = MaterialTheme.typography.headlineSmall)
                 InfoNote("Health flag", "Driver status (Good / Overheat / Voltage). Not a capacity percentage.", Icons.Rounded.BatteryChargingFull)
                 InfoNote("Cycles", "Uses battery chip sysfs or Android 14+ EXTRA_CYCLE_COUNT when exposed.", Icons.Rounded.Memory)
-                InfoNote("Power & Cells", "watts = current × voltage × cells. Override cells in Usage → Charge if watts look halved.", Icons.Rounded.Bolt)
-                InfoNote("Drain split", "Combined includes sleep + screen on. Screen-on and screen-off rates are tracked separately.", Icons.Rounded.Speed)
+                InfoNote("Power & Cells", "watts = current × voltage × cells. Override cells in Charge if watts look halved.", Icons.Rounded.Bolt)
                 InfoNote("Heat", "Temperature comes from the battery thermistor, never estimated.", Icons.Rounded.Thermostat)
             }
         }
@@ -309,26 +243,6 @@ private fun InfoHeroChip(label: String, value: String, modifier: Modifier = Modi
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f), maxLines = 1)
         Text(value, style = MaterialTheme.typography.labelLarge.tabular(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
-
-@Composable
-private fun InfoMiniCol(label: String, value: String, dot: Color, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(5.dp))
-        Column {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun InfoMiniRate(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(value, style = MaterialTheme.typography.labelLarge.tabular(), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
