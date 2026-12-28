@@ -240,19 +240,23 @@ fun BatteryHealthCell(
     val dash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
     val frontWave = remember { Path() }
     val backWave = remember { Path() }
+    val crest = remember { Path() }
     val chamber = remember { Path() }
     // Deterministic bubble specs: (xFrac, radiusDp, speedMult, phaseOffset, wobbleDp)
     val bubbles = remember {
         listOf(
-            floatArrayOf(0.18f, 2.6f, 1.0f, 0.05f, 3.0f),
-            floatArrayOf(0.36f, 3.8f, 1.0f, 0.28f, 4.2f),
-            floatArrayOf(0.58f, 2.2f, 2.0f, 0.12f, 2.6f),
-            floatArrayOf(0.76f, 4.2f, 1.0f, 0.56f, 3.8f),
-            floatArrayOf(0.28f, 2.0f, 2.0f, 0.44f, 2.4f),
-            floatArrayOf(0.64f, 3.1f, 1.0f, 0.79f, 3.2f),
-            floatArrayOf(0.46f, 2.5f, 2.0f, 0.67f, 2.8f),
-            floatArrayOf(0.84f, 2.3f, 2.0f, 0.35f, 2.1f),
-            floatArrayOf(0.22f, 3.4f, 1.0f, 0.88f, 3.4f)
+            floatArrayOf(0.14f, 2.8f, 1.0f, 0.04f, 3.4f),
+            floatArrayOf(0.32f, 4.2f, 1.0f, 0.24f, 4.6f),
+            floatArrayOf(0.55f, 2.4f, 2.0f, 0.11f, 2.8f),
+            floatArrayOf(0.76f, 4.5f, 1.0f, 0.52f, 4.1f),
+            floatArrayOf(0.24f, 2.1f, 2.0f, 0.39f, 2.5f),
+            floatArrayOf(0.66f, 3.3f, 1.0f, 0.74f, 3.6f),
+            floatArrayOf(0.45f, 2.7f, 2.0f, 0.63f, 3.0f),
+            floatArrayOf(0.84f, 2.5f, 2.0f, 0.31f, 2.3f),
+            floatArrayOf(0.20f, 3.6f, 1.0f, 0.85f, 3.7f),
+            floatArrayOf(0.51f, 3.9f, 1.0f, 0.41f, 4.0f),
+            floatArrayOf(0.71f, 2.0f, 2.0f, 0.88f, 2.2f),
+            floatArrayOf(0.38f, 2.6f, 2.0f, 0.17f, 3.1f)
         )
     }
 
@@ -327,56 +331,92 @@ fun BatteryHealthCell(
                     for (i in 0..steps) {
                         val u = i.toFloat() / steps
                         val px = innerLeft + u * innerW
-                        val py = surfaceY + sin(u * 2.0 * PI * 1.15 - wavePhase + 1.4).toFloat() * ampBack - 1.5.dp.toPx()
+                        val py = surfaceY + sin(u * 2.0 * PI * 1.15 - wavePhase + 1.4).toFloat() * ampBack - 2.dp.toPx()
                         backWave.lineTo(px, py)
                     }
                     backWave.lineTo(innerLeft + innerW, innerTop + innerH + 2f)
                     backWave.close()
-                    drawPath(backWave, color = waveHighlightColor.copy(alpha = 0.34f))
+                    drawPath(backWave, color = waveHighlightColor.copy(alpha = 0.30f))
 
-                    // Front wave (crisp main liquid body with soft vertical gradient sheen)
+                    // Front wave (rich liquid body with vertical gradient sheen)
                     frontWave.rewind()
+                    crest.rewind()
                     frontWave.moveTo(innerLeft, innerTop + innerH + 2f)
                     for (i in 0..steps) {
                         val u = i.toFloat() / steps
                         val px = innerLeft + u * innerW
                         val py = surfaceY + sin(u * 2.0 * PI * 1.35 + wavePhase).toFloat() * ampFront
                         frontWave.lineTo(px, py)
+                        if (i == 0) crest.moveTo(px, py) else crest.lineTo(px, py)
                     }
                     frontWave.lineTo(innerLeft + innerW, innerTop + innerH + 2f)
                     frontWave.close()
                     drawPath(
                         frontWave,
                         brush = Brush.verticalGradient(
-                            colors = listOf(waveHighlightColor.copy(alpha = 0.96f), accentColor.copy(alpha = 0.88f)),
+                            colors = listOf(waveHighlightColor.copy(alpha = 0.98f), accentColor.copy(alpha = 0.90f)),
                             startY = surfaceY - ampFront,
                             endY = innerTop + innerH
                         )
                     )
 
-                    // Rising translucent bubbles inside the liquid column
+                    // Luminous specular meniscus crest gliding along the front wave surface
+                    drawPath(
+                        path = crest,
+                        color = Color.White.copy(alpha = 0.50f),
+                        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    )
+
+                    // Rising energy shimmer band inside the liquid column
                     val liquidHeight = (innerTop + innerH - surfaceY).coerceAtLeast(1f)
+                    val sheenCenterY = innerTop + innerH - bubbleTime * (liquidHeight + 30.dp.toPx())
+                    val sheenHalf = 16.dp.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                            startY = sheenCenterY - sheenHalf,
+                            endY = sheenCenterY + sheenHalf
+                        ),
+                        topLeft = Offset(innerLeft, surfaceY - ampFront),
+                        size = Size(innerW, liquidHeight + ampFront + 2f)
+                    )
+
+                    // Rising wobbling bubbles with rim highlight & meniscus pop ring
                     bubbles.forEach { b ->
                         val prog = (bubbleTime * b[2] + b[3]) % 1f
-                        val by = innerTop + innerH - prog * (liquidHeight + 6.dp.toPx())
-                        if (by > surfaceY - 1.dp.toPx() && by < innerTop + innerH + 2.dp.toPx()) {
-                            val sway = sin(prog * 2.0 * PI * 1.6 + b[3] * 10.0).toFloat() * b[4].dp.toPx()
-                            val bx = (innerLeft + innerW * b[0] + sway).coerceIn(innerLeft + 4.dp.toPx(), innerLeft + innerW - 4.dp.toPx())
-                            val br = b[1].dp.toPx() * (0.72f + 0.38f * prog)
-                            // Fade smoothly near bottom birth and meniscus pop
-                            val fadeIn = (prog * 5f).coerceIn(0f, 1f)
-                            val distFromTop = (by - surfaceY).coerceAtLeast(0f)
-                            val fadeOut = (distFromTop / 10.dp.toPx()).coerceIn(0f, 1f)
+                        val by = innerTop + innerH - prog * (liquidHeight + 10.dp.toPx())
+                        val sway = sin(prog * 2.0 * PI * 1.8 + b[3] * 10.0).toFloat() * b[4].dp.toPx()
+                        val bx = (innerLeft + innerW * b[0] + sway).coerceIn(innerLeft + 4.dp.toPx(), innerLeft + innerW - 4.dp.toPx())
+                        val br = b[1].dp.toPx() * (0.68f + 0.48f * prog)
+                        val distFromTop = by - surfaceY
+                        if (distFromTop > -1.dp.toPx() && by < innerTop + innerH + 2.dp.toPx()) {
+                            val fadeIn = (prog * 5.5f).coerceIn(0f, 1f)
+                            val fadeOut = (distFromTop / 9.dp.toPx()).coerceIn(0f, 1f)
                             val alpha = (fadeIn * fadeOut).coerceIn(0f, 1f)
                             drawCircle(
-                                color = containerColor.copy(alpha = 0.32f * alpha),
+                                color = Color.White.copy(alpha = 0.24f * alpha),
                                 radius = br,
                                 center = Offset(bx, by)
                             )
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.42f * alpha),
-                                radius = (br * 0.32f).coerceAtLeast(0.8.dp.toPx()),
-                                center = Offset(bx - br * 0.28f, by - br * 0.28f)
+                                color = Color.White.copy(alpha = 0.36f * alpha),
+                                radius = br,
+                                center = Offset(bx, by),
+                                style = Stroke(width = 0.8.dp.toPx())
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.62f * alpha),
+                                radius = (br * 0.28f).coerceAtLeast(0.8.dp.toPx()),
+                                center = Offset(bx - br * 0.30f, by - br * 0.30f)
+                            )
+                        } else if (distFromTop in (-7.dp.toPx())..(-1.dp.toPx())) {
+                            // Subtle pop ripple right as the bubble breaks through the meniscus
+                            val popProg = ((-distFromTop) / 6.dp.toPx()).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = Color.White.copy(alpha = (1f - popProg) * 0.42f),
+                                radius = br * (1.0f + popProg * 0.75f),
+                                center = Offset(bx, surfaceY + 0.5.dp.toPx()),
+                                style = Stroke(width = 1.dp.toPx())
                             )
                         }
                     }
@@ -413,20 +453,27 @@ fun BatteryHealthCell(
         }
 
         if (charging) {
-            Box(
-                Modifier
-                    .padding(top = 10.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(containerColor.copy(alpha = 0.88f * pulseAlpha)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Rounded.Bolt,
-                    contentDescription = "Charging",
-                    tint = accentColor,
-                    modifier = Modifier.size(17.dp)
+            Box(Modifier.padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f * pulseAlpha))
                 )
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(containerColor.copy(alpha = 0.90f * pulseAlpha)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Bolt,
+                        contentDescription = "Charging",
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
             }
         }
     }
