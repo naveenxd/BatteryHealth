@@ -24,10 +24,13 @@ object Notifications {
     const val CH_MONITOR_HIDDEN = "battery_monitor_hidden"
     const val CH_ALERTS = "battery_alerts"
     const val CH_MORNING = "morning_summary"
+    const val CH_UPDATES = "app_updates"
     const val ID_MONITOR = 1
     const val ID_CHARGE = 2
     const val ID_TEMP = 3
     const val ID_MORNING = 4
+    const val ID_UPDATE = 5
+    const val EXTRA_OPEN_UPDATE = "open_update"
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -49,11 +52,15 @@ object Notifications {
         val morning = NotificationChannel(CH_MORNING, "Morning Summary", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Overnight drain summary in the morning."
         }
+        val updates = NotificationChannel(CH_UPDATES, "App Updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Notifies when a new Battery Health update is available."
+        }
         nm.createNotificationChannel(normal)
         nm.createNotificationChannel(quiet)
         nm.createNotificationChannel(hidden)
         nm.createNotificationChannel(alerts)
         nm.createNotificationChannel(morning)
+        nm.createNotificationChannel(updates)
     }
 
     fun hasPermission(context: Context): Boolean {
@@ -250,5 +257,34 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         nm.notify(ID_MORNING, n)
+    }
+
+    fun updateAvailable(context: Context, info: ReleaseInfo) {
+        if (!hasPermission(context)) return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_OPEN_UPDATE, true)
+        val pending = PendingIntent.getActivity(
+            context,
+            ID_UPDATE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val preview = ChangelogParser.parseReleaseNotes(info.notes)
+            .firstOrNull()?.items?.firstOrNull()
+            ?.let { item -> item.lead ?: item.body }
+            ?.takeIf { it.isNotBlank() }
+            ?: "Tap to see what's new and update."
+        val n = NotificationCompat.Builder(context, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setColor(0xFF30A46C.toInt())
+            .setContentTitle("Update available · ${info.tag}")
+            .setContentText(preview)
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        nm.notify(ID_UPDATE, n)
     }
 }
