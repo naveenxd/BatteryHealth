@@ -8,6 +8,8 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -55,12 +57,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -82,7 +92,12 @@ sealed class UpdateState {
     data object Checking : UpdateState()
     data class UpToDate(val currentVersion: String) : UpdateState()
     data class Available(val info: ReleaseInfo) : UpdateState()
-    data class Downloading(val info: ReleaseInfo, val progress: Float) : UpdateState()
+    data class Downloading(
+        val info: ReleaseInfo,
+        val progress: Float,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = info.sizeBytes
+    ) : UpdateState()
     data class Ready(val info: ReleaseInfo, val file: File) : UpdateState()
     data class Installing(val info: ReleaseInfo, val file: File) : UpdateState()
     data class Error(val message: String, val info: ReleaseInfo? = null, val file: File? = null) : UpdateState()
@@ -91,6 +106,11 @@ sealed class UpdateState {
 object AppUpdater {
     private const val LATEST_API = "https://api.github.com/repos/naveenxd/BatteryHealth/releases/latest"
     private const val OPEN_CHECK_DEBOUNCE_MS = 3_000L
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeDownloadJob: Job? = null
+    @Volatile
+    private var activeConn: HttpURLConnection? = null
 
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
     var showSheet by mutableStateOf(false)
@@ -235,59 +255,122 @@ object AppUpdater {
         }
     }
 
+    fun cancelDownload(context: Context? = null) {
+        val connToClose = activeConn
+        activeConn = null
+        activeDownloadJob?.cancel()
+        activeDownloadJob = null
+        if (connToClose != null) {
+            appScope.launch(Dispatchers.IO) { runCatching { connToClose.disconnect() } }
+        }
+        val prev = updateState
+        val info = (prev as? UpdateState.Downloading)?.info ?: lastCheckedInfo
+        if (context != null) {
+            runCatching { File(context.cacheDir, "updates").listFiles()?.forEach { it.delete() } }
+        }
+        updateState = if (info != null) UpdateState.Available(info) else UpdateState.Idle
+    }
+
     suspend fun downloadApk(
         context: Context,
         info: ReleaseInfo,
-        onProgress: (Float) -> Unit
+        onProgress: (Float, Long, Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val target = File(dir, info.assetName.ifBlank { "update.apk" })
-        runCatching {
-            val conn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "BatteryHealth/${currentVersion(context)}")
-            }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                throw IllegalStateException("Download failed (HTTP $code).")
-            }
-            val total = conn.contentLengthLong.takeIf { it > 0L } ?: info.sizeBytes
-            conn.inputStream.use { input ->
-                FileOutputStream(target).use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    var readTotal = 0L
-                    var lastReport = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        output.write(buf, 0, n)
-                        readTotal += n
-                        if (total > 0L) {
-                            val now = System.currentTimeMillis()
-                            if (now - lastReport >= 40L || readTotal >= total) {
-                                lastReport = now
-                                val frac = (readTotal.toFloat() / total).coerceIn(0f, 1f)
-                                withContext(Dispatchers.Main) {
-                                    onProgress(frac)
-                                }
-                            }
+        val safeName = info.assetName.ifBlank { "update.apk" }
+        val target = File(dir, safeName)
+        val partFile = File(dir, "$safeName.part")
+        dir.listFiles()?.forEach { f ->
+            if (f != target && f != partFile) f.delete()
+        }
+        target.delete()
+        partFile.delete()
+
+        var expectedTotal = info.sizeBytes
+        var lastError: Throwable? = null
+        try {
+            for (attempt in 0..2) {
+                currentCoroutineContext().ensureActive()
+                val resumeFrom = if (partFile.exists()) partFile.length() else 0L
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = 12_000
+                        readTimeout = 15_000
+                        setRequestProperty("User-Agent", "BatteryHealth/${currentVersion(context)}")
+                        setRequestProperty("Accept-Encoding", "identity")
+                        setRequestProperty("Connection", "close")
+                        if (resumeFrom > 0L) {
+                            setRequestProperty("Range", "bytes=$resumeFrom-")
                         }
                     }
-                    output.flush()
+                    activeConn = conn
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        throw IllegalStateException("Download failed (HTTP $code).")
+                    }
+                    val isPartial = code == HttpURLConnection.HTTP_PARTIAL && resumeFrom > 0L
+                    val respLen = conn.contentLengthLong
+                    if (isPartial) {
+                        if (respLen > 0L) expectedTotal = resumeFrom + respLen
+                    } else {
+                        if (respLen > 0L) expectedTotal = respLen
+                        if (resumeFrom > 0L) partFile.delete()
+                    }
+                    var readTotal = if (isPartial) resumeFrom else 0L
+                    val total = expectedTotal
+                    conn.inputStream.use { input ->
+                        FileOutputStream(partFile, isPartial).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var lastReport = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                output.write(buf, 0, n)
+                                readTotal += n
+                                if (total > 0L) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastReport >= 80L || readTotal >= total) {
+                                        lastReport = now
+                                        val frac = (readTotal.toFloat() / total).coerceIn(0f, 1f)
+                                        val snapBytes = readTotal
+                                        mainHandler.post { onProgress(frac, snapBytes, total) }
+                                    }
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+                    val downloaded = partFile.length()
+                    if (downloaded < 100_000L || (expectedTotal > 0L && downloaded < expectedTotal)) {
+                        throw IOException("Incomplete download (${formatBytes(downloaded)} / ${formatBytes(expectedTotal)}).")
+                    }
+                    if (!partFile.renameTo(target)) {
+                        partFile.copyTo(target, overwrite = true)
+                        partFile.delete()
+                    }
+                    return@withContext Result.success(target)
+                } catch (ce: CancellationException) {
+                    partFile.delete()
+                    target.delete()
+                    throw ce
+                } catch (err: Throwable) {
+                    lastError = err
+                    if (attempt < 2) {
+                        delay(700L * (attempt + 1))
+                    }
+                } finally {
+                    if (activeConn === conn) activeConn = null
+                    conn?.disconnect()
                 }
             }
-            conn.disconnect()
-            if (target.length() < 100_000L) {
-                target.delete()
-                throw IllegalStateException("Downloaded APK is incomplete.")
-            }
-            target
-        }.onFailure {
+            partFile.delete()
             target.delete()
+            Result.failure(lastError ?: IOException("Download stalled. Please retry."))
+        } catch (ce: CancellationException) {
+            throw ce
         }
     }
 
@@ -361,27 +444,39 @@ object AppUpdater {
     fun triggerAction(
         context: Context,
         repo: AppRepo,
-        scope: kotlinx.coroutines.CoroutineScope,
+        @Suppress("UNUSED_PARAMETER") scope: kotlinx.coroutines.CoroutineScope,
         openSheetOnAvailable: Boolean = true
     ) {
+        val appContext = context.applicationContext
         when (val st = updateState) {
             is UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> Unit
             is UpdateState.Available -> {
                 val info = st.info
-                updateState = UpdateState.Downloading(info, 0f)
-                scope.launch {
-                    val res = downloadApk(context, info) { p ->
-                        updateState = UpdateState.Downloading(info, p)
-                    }
-                    res.onSuccess { file ->
-                        updateState = UpdateState.Ready(info, file)
-                        val launched = installApk(context, info, file)
-                        if (!launched) {
-                            updateState = UpdateState.Ready(info, file)
-                            repo.showNotice("Allow installing updates, then tap Install now.")
+                updateState = UpdateState.Downloading(info, 0f, 0L, info.sizeBytes)
+                activeDownloadJob?.cancel()
+                activeDownloadJob = appScope.launch {
+                    try {
+                        val res = downloadApk(appContext, info) { p, done, total ->
+                            if (updateState is UpdateState.Downloading) {
+                                updateState = UpdateState.Downloading(info, p, done, total)
+                            }
                         }
-                    }.onFailure { err ->
-                        updateState = UpdateState.Error(err.localizedMessage ?: "Download failed.", info = info)
+                        res.onSuccess { file ->
+                            updateState = UpdateState.Ready(info, file)
+                            val launched = installApk(appContext, info, file)
+                            if (!launched) {
+                                updateState = UpdateState.Ready(info, file)
+                                repo.showNotice("Allow installing updates, then tap Install now.")
+                            }
+                        }.onFailure { err ->
+                            updateState = UpdateState.Error(err.localizedMessage ?: "Download failed.", info = info)
+                        }
+                    } catch (_: CancellationException) {
+                        if (updateState is UpdateState.Downloading) {
+                            updateState = UpdateState.Available(info)
+                        }
+                    } finally {
+                        activeDownloadJob = null
                     }
                 }
             }
@@ -390,11 +485,11 @@ object AppUpdater {
                 val file = st.file
                 if (!file.exists()) {
                     updateState = UpdateState.Available(info)
-                    triggerAction(context, repo, scope, openSheetOnAvailable)
+                    triggerAction(appContext, repo, appScope, openSheetOnAvailable)
                     return
                 }
-                scope.launch {
-                    val launched = installApk(context, info, file)
+                appScope.launch {
+                    val launched = installApk(appContext, info, file)
                     if (!launched) {
                         updateState = UpdateState.Ready(info, file)
                         repo.showNotice("Allow installing updates, then tap Install now.")
@@ -404,19 +499,19 @@ object AppUpdater {
             is UpdateState.Error -> {
                 if (st.file != null && st.file.exists() && st.info != null) {
                     updateState = UpdateState.Ready(st.info, st.file)
-                    triggerAction(context, repo, scope, openSheetOnAvailable)
+                    triggerAction(appContext, repo, appScope, openSheetOnAvailable)
                 } else if (st.info != null) {
                     updateState = UpdateState.Available(st.info)
-                    triggerAction(context, repo, scope, openSheetOnAvailable)
+                    triggerAction(appContext, repo, appScope, openSheetOnAvailable)
                 } else {
                     updateState = UpdateState.Checking
-                    scope.launch {
-                        val result = checkForUpdate(context)
+                    appScope.launch {
+                        val result = checkForUpdate(appContext)
                         updateState = result
                         if (result is UpdateState.Available) {
                             if (result.info.tag != repo.prefs.notifiedUpdateTag) {
                                 repo.prefs.notifiedUpdateTag = result.info.tag
-                                Notifications.updateAvailable(context, result.info)
+                                Notifications.updateAvailable(appContext, result.info)
                             }
                             if (openSheetOnAvailable) showSheet = true
                         }
@@ -425,13 +520,13 @@ object AppUpdater {
             }
             else -> {
                 updateState = UpdateState.Checking
-                scope.launch {
-                    val result = checkForUpdate(context)
+                appScope.launch {
+                    val result = checkForUpdate(appContext)
                     updateState = result
                     if (result is UpdateState.Available) {
                         if (result.info.tag != repo.prefs.notifiedUpdateTag) {
                             repo.prefs.notifiedUpdateTag = result.info.tag
-                            Notifications.updateAvailable(context, result.info)
+                            Notifications.updateAvailable(appContext, result.info)
                         }
                         if (openSheetOnAvailable) showSheet = true
                     }
@@ -535,7 +630,7 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (!isBusy) AppUpdater.showSheet = false
+            if (st !is UpdateState.Installing) AppUpdater.showSheet = false
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -648,7 +743,12 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
             AnimatedVisibility(visible = st is UpdateState.Downloading || st is UpdateState.Installing) {
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     val text = when (st) {
-                        is UpdateState.Downloading -> "Downloading update · $displayPct%"
+                        is UpdateState.Downloading -> {
+                            val bytes = if (st.totalBytes > 0L) {
+                                " · ${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}"
+                            } else ""
+                            "Downloading · $displayPct%$bytes"
+                        }
                         is UpdateState.Installing -> "Installing update…"
                         else -> ""
                     }
@@ -690,12 +790,21 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
             Spacer(Modifier.height(16.dp))
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TonalButton(
-                    text = "Later",
-                    enabled = !isBusy,
-                    modifier = Modifier.weight(1f),
-                    onClick = { AppUpdater.showSheet = false }
-                )
+                if (st is UpdateState.Downloading) {
+                    TonalButton(
+                        text = "Cancel",
+                        enabled = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { AppUpdater.cancelDownload(context) }
+                    )
+                } else {
+                    TonalButton(
+                        text = "Later",
+                        enabled = st !is UpdateState.Installing,
+                        modifier = Modifier.weight(1f),
+                        onClick = { AppUpdater.showSheet = false }
+                    )
+                }
                 val primaryLabel = when (st) {
                     is UpdateState.Downloading -> "$displayPct%"
                     is UpdateState.Installing -> "Installing…"
