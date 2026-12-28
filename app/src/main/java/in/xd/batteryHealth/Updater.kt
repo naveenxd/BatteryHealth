@@ -85,12 +85,14 @@ sealed class UpdateState {
 
 object AppUpdater {
     private const val LATEST_API = "https://api.github.com/repos/naveenxd/BatteryHealth/releases/latest"
-    private const val AUTO_CHECK_INTERVAL_MS = 6L * 3_600_000L
+    private const val OPEN_CHECK_DEBOUNCE_MS = 3_000L
 
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
     var showSheet by mutableStateOf(false)
+    var pendingForceSheet by mutableStateOf(false)
     var lastCheckedInfo: ReleaseInfo? = null
         private set
+    private var lastCheckAttemptMs = 0L
 
     fun currentVersion(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
@@ -120,18 +122,28 @@ object AppUpdater {
         return false
     }
 
-    /** Runs a throttled background check on launch and opens the update sheet when a new release is found. */
-    suspend fun maybeAutoCheck(context: Context, prefs: Prefs) {
+    /** Checks for updates every time the app opens, notifies once per new tag, and opens the sheet. */
+    suspend fun checkOnOpen(context: Context, prefs: Prefs, forceSheet: Boolean = false) {
         if (!prefs.setupDone) return
         val now = System.currentTimeMillis()
-        if (updateState is UpdateState.Downloading || updateState is UpdateState.Installing) return
-        if (now - prefs.lastUpdateCheckMs < AUTO_CHECK_INTERVAL_MS) return
+        if (updateState is UpdateState.Checking ||
+            updateState is UpdateState.Downloading ||
+            updateState is UpdateState.Installing
+        ) return
+        val shouldForce = forceSheet || pendingForceSheet
+        if (!shouldForce && now - lastCheckAttemptMs < OPEN_CHECK_DEBOUNCE_MS) return
+        pendingForceSheet = false
+        lastCheckAttemptMs = now
         prefs.lastUpdateCheckMs = now
         val result = checkForUpdate(context)
         if (result is UpdateState.Available) {
             updateState = result
             lastCheckedInfo = result.info
-            if (result.info.tag != prefs.dismissedUpdateTag) {
+            if (result.info.tag != prefs.notifiedUpdateTag) {
+                prefs.notifiedUpdateTag = result.info.tag
+                Notifications.updateAvailable(context, result.info)
+            }
+            if (shouldForce || result.info.tag != prefs.dismissedUpdateTag) {
                 showSheet = true
             }
         } else if (result is UpdateState.UpToDate) {
@@ -376,8 +388,12 @@ object AppUpdater {
                     scope.launch {
                         val result = checkForUpdate(context)
                         updateState = result
-                        if (result is UpdateState.Available && openSheetOnAvailable) {
-                            showSheet = true
+                        if (result is UpdateState.Available) {
+                            if (result.info.tag != repo.prefs.notifiedUpdateTag) {
+                                repo.prefs.notifiedUpdateTag = result.info.tag
+                                Notifications.updateAvailable(context, result.info)
+                            }
+                            if (openSheetOnAvailable) showSheet = true
                         }
                     }
                 }
@@ -387,8 +403,12 @@ object AppUpdater {
                 scope.launch {
                     val result = checkForUpdate(context)
                     updateState = result
-                    if (result is UpdateState.Available && openSheetOnAvailable) {
-                        showSheet = true
+                    if (result is UpdateState.Available) {
+                        if (result.info.tag != repo.prefs.notifiedUpdateTag) {
+                            repo.prefs.notifiedUpdateTag = result.info.tag
+                            Notifications.updateAvailable(context, result.info)
+                        }
+                        if (openSheetOnAvailable) showSheet = true
                     }
                 }
             }
@@ -534,9 +554,9 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
 
             Spacer(Modifier.height(16.dp))
 
-            // Sectioned changelog cards (same clean design as What's new page)
+            // Clean single-surface sectioned changelog (matches What's new page)
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -555,19 +575,19 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
             val parsedSections = remember(info.notes) {
                 ChangelogParser.parseReleaseNotes(info.notes)
                     .ifEmpty {
-                        listOf(ChangelogSection("Highlights", listOf(ChangelogItem(null, "Bug fixes, stability improvements, and visual polish."))))
+                        listOf(ChangelogSection("Highlights", listOf(ChangelogItem(null, "Bug fixes and improvements."))))
                     }
             }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
+                    .heightIn(max = 320.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                ChangelogSectionsView(
-                    sections = parsedSections,
-                    rowContainer = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
+                ChangelogSectionsView(sections = parsedSections)
             }
 
             // Progress / error status area
