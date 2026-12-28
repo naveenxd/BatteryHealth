@@ -290,7 +290,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
         SectionLabel("App")
         GroupedContainer(5, modifier = Modifier.staggeredEnter(3)) { i, shape ->
             when (i) {
-                0 -> GroupedActionTile("Home screen widgets", shape, subtitle = "6 Material 3 widgets", icon = Icons.Rounded.Widgets, onClick = { open("settings_widgets") })
+                0 -> GroupedActionTile("Home screen widgets", shape, subtitle = "5 Material 3 Expressive widgets", icon = Icons.Rounded.Widgets, onClick = { open("settings_widgets") })
                 1 -> GroupedActionTile("Changelog", shape, subtitle = "Version history · v${AppUpdater.currentVersion(context)}", icon = Icons.Rounded.NewReleases, onClick = { open("whats_new") })
                 2 -> GroupedActionTile("About Battery Health", shape, subtitle = "v${AppUpdater.currentVersion(context)} · Updates & developer", icon = Icons.Rounded.Info, iconBg = MaterialTheme.colorScheme.primaryContainer, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, onClick = { open("settings_about") })
                 3 -> GroupedActionTile("Diagnostics & device", shape, subtitle = "${Build.MODEL} · Logs & calibration", icon = Icons.Rounded.BugReport, onClick = { open("settings_diagnostics") })
@@ -598,14 +598,13 @@ fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> U
 fun WidgetsHelpScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val widgets = listOf(
-        Triple("Battery", "Health %, level, status & progress", BatteryWidget::class.java),
-        Triple("Temperature", "Live °C, heat level & %", TempWidget::class.java),
-        Triple("Charging Power", "Watts in/out & plug source", PowerWidget::class.java),
-        Triple("Voltage", "Pack voltage & cell info", VoltageWidget::class.java),
-        Triple("Battery Status", "Charging state & ETA", StatusWidget::class.java),
-        Triple("Top Battery Use", "Top 3 apps from Advanced Mode", AppsWidget::class.java)
+        Triple("Battery Pill", "2×1 · Live ring gauge, status & ETA or time left", BatteryPillWidget::class.java),
+        Triple("Health Cell", "2×2 · Cell gauge, 80% benchmark & mAh capacity", HealthCellWidget::class.java),
+        Triple("Telemetry Strip", "4×1 · Quick-tap level, power, temp & time pills", TelemetryStripWidget::class.java),
+        Triple("Battery Dashboard", "4×2 · Health, screen on & ETA or Care score", BatteryDashboardWidget::class.java),
+        Triple("Top Drain Apps", "4×2 · Top 3 apps with share bars (Advanced Mode)", TopAppsWidget::class.java)
     )
-    SubScreen(title = "Widgets", subtitle = "Solid Material 3 · Dynamic color", onBack = onBack) {
+    SubScreen(title = "Widgets", subtitle = "Material 3 Expressive · Dynamic color", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
         GroupedContainer(widgets.size) { i, shape ->
             val (name, desc, cls) = widgets[i]
