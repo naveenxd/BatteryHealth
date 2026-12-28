@@ -94,6 +94,12 @@ class Prefs(context: Context) {
     var lastSeenVersion: String
         get() = sp.getString("last_seen_version", "") ?: ""
         set(v) = sp.edit().putString("last_seen_version", v).apply()
+    var updateEtag: String
+        get() = sp.getString("update_etag", "") ?: ""
+        set(v) = sp.edit().putString("update_etag", v).apply()
+    var updateCachedJson: String
+        get() = sp.getString("update_cached_json", "") ?: ""
+        set(v) = sp.edit().putString("update_cached_json", v).apply()
     var paired: Boolean
         get() = sp.getBoolean("paired", false)
         set(v) = sp.edit().putBoolean("paired", v).apply()
