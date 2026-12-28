@@ -50,8 +50,8 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -132,7 +132,7 @@ fun ChargeScreen(
             liveDot = chargingNow,
             liveColor = sem.charging,
             action = {
-                TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
+                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
             }
         )
 
@@ -320,7 +320,7 @@ fun DrainScreen(
             liveDot = !s.plugged && prefs.monitor,
             liveColor = sem.discharging,
             action = {
-                TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
+                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
             }
         )
 
