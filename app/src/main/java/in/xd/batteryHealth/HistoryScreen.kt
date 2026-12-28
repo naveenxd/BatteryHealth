@@ -1,0 +1,441 @@
+package `in`.xd.batteryHealth
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.util.Calendar
+import kotlin.math.roundToInt
+
+private sealed class HistoryEntry(val sortTs: Long) {
+    data class Charge(val session: ChargeSession, val live: Boolean) : HistoryEntry(session.end.coerceAtLeast(session.start))
+    data class Drain(val record: DischargeRecord, val live: Boolean) : HistoryEntry(if (record.end > 0L) record.end else System.currentTimeMillis())
+    data class Night(val record: NightRecord) : HistoryEntry(record.end.coerceAtLeast(record.start))
+}
+
+internal fun dayGroupLabel(ts: Long): String {
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    val target = Calendar.getInstance().apply {
+        timeInMillis = ts
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+    return when {
+        target.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+            target.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) -> "Today"
+        target.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR) &&
+            target.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR) -> "Yesterday"
+        else -> Calc.fmtShortDate(ts)
+    }
+}
+
+/**
+ * Unified AccuBattery-style History tab:
+ * ONE clear home for all saved charges, discharges, overnight logs, monthly totals, and benchmark tests.
+ */
+@Composable
+fun HistoryScreen(
+    repo: AppRepo,
+    filter: Int,
+    onFilter: (Int) -> Unit,
+    open: (String) -> Unit,
+    scrollState: ScrollState = rememberScrollState()
+) {
+    repo.uiVersion
+    repo.prefsVersion
+    val safeFilter = filter.coerceIn(0, 3)
+    val s = repo.snapshot
+    val prefs = repo.prefs
+    val totalCount = repo.sessions.size + repo.discharges.size + repo.nights.size
+    var expandedChargeKey by remember { mutableStateOf<Long?>(null) }
+    var showAllEntries by remember { mutableStateOf(false) }
+
+    val allEntries = remember(repo.uiVersion) {
+        val list = mutableListOf<HistoryEntry>()
+        val activeS = repo.activeSession?.takeIf { it.end > it.start }
+        if (activeS != null) list.add(HistoryEntry.Charge(activeS, live = true))
+        repo.sessions.forEach { ses ->
+            if (activeS == null || ses.start != activeS.start) list.add(HistoryEntry.Charge(ses, live = false))
+        }
+        val activeD = repo.activeDischarge?.takeIf { it.end == 0L && it.start > 0L }
+        if (activeD != null) list.add(HistoryEntry.Drain(activeD, live = true))
+        repo.discharges.forEach { d ->
+            if (activeD == null || d.start != activeD.start) list.add(HistoryEntry.Drain(d, live = false))
+        }
+        repo.nights.forEach { n -> list.add(HistoryEntry.Night(n)) }
+        list.sortedByDescending { it.sortTs }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.bottomBarClearance)
+            .navigationBarsPadding()
+    ) {
+        PageHeader(
+            title = "History",
+            kicker = when {
+                totalCount == 0 -> "No logs yet"
+                else -> "$totalCount saved"
+            },
+            action = {
+                TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
+            }
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        ExpressiveSegmentedTabs(
+            options = listOf("All", "Charges", "Drains", "Nights"),
+            selectedIndex = safeFilter,
+            onSelect = {
+                showAllEntries = false
+                onFilter(it)
+            },
+            modifier = Modifier.staggeredEnter(0)
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        AnimatedContent(
+            targetState = safeFilter,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (slideInHorizontally(ExpressiveMotion.spatialDefault()) { w -> if (forward) w / 6 else -w / 6 } + fadeIn(tween(180)))
+                    .togetherWith(slideOutHorizontally(ExpressiveMotion.spatialFast()) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(120)))
+            },
+            label = "history-filter"
+        ) { mode ->
+            Column(Modifier.fillMaxWidth()) {
+                when (mode) {
+                    0 -> {
+                        val visible = if (showAllEntries) allEntries else allEntries.take(25)
+                        if (visible.isEmpty()) {
+                            EmptyHistoryCard(
+                                title = "No battery history yet",
+                                body = if (prefs.monitor) "Plug in or unplug normally — charges, discharges, and sleep nights save here automatically."
+                                else "Turn on Battery Monitor in Settings to log charges, discharges, and overnight drain automatically."
+                            )
+                        } else {
+                            val grouped = visible.groupBy { entry ->
+                                if (entry is HistoryEntry.Charge && entry.live) "Today"
+                                else if (entry is HistoryEntry.Drain && entry.live) "Today"
+                                else dayGroupLabel(entry.sortTs)
+                            }
+                            grouped.forEach { (dayLabel, dayList) ->
+                                SectionLabel(dayLabel)
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    dayList.forEachIndexed { idx, entry ->
+                                        when (entry) {
+                                            is HistoryEntry.Charge -> {
+                                                val isOpen = expandedChargeKey == entry.session.start
+                                                ExpandableChargeSessionCard(
+                                                    session = entry.session,
+                                                    live = entry.live,
+                                                    index = idx,
+                                                    count = dayList.size,
+                                                    expanded = isOpen,
+                                                    onToggle = { expandedChargeKey = if (isOpen) null else entry.session.start },
+                                                    onOpenDetail = { open("session:${entry.session.start}") },
+                                                    ratedMah = s.capacityMah
+                                                )
+                                            }
+                                            is HistoryEntry.Drain -> {
+                                                DischargeSessionCard(
+                                                    record = entry.record,
+                                                    live = entry.live,
+                                                    currentLevel = s.level,
+                                                    repo = repo,
+                                                    index = idx,
+                                                    count = dayList.size,
+                                                    onClick = { open("discharge:${entry.record.start}") }
+                                                )
+                                            }
+                                            is HistoryEntry.Night -> {
+                                                NightHistoryTile(
+                                                    night = entry.record,
+                                                    shape = groupedItemShape(idx, dayList.size),
+                                                    onClick = { open("overnight") }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (!showAllEntries && allEntries.size > 25) {
+                                Spacer(Modifier.height(10.dp))
+                                TonalButton(
+                                    text = "Show all (${allEntries.size})",
+                                    onClick = { showAllEntries = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        // Benchmarks live once here instead of duplicating across Live & Drain.
+                        SectionLabel("Benchmarks & Tests")
+                        GroupedContainer(2) { i, shape ->
+                            when (i) {
+                                0 -> GroupedActionTile(
+                                    title = "Discharge Capacity Test",
+                                    shape = shape,
+                                    subtitle = repo.capRun?.let { "Running · ${it.startLevel}% → ${it.latestLevel}%" }
+                                        ?: repo.capResults.maxByOrNull { it.t }?.let { "Last: ${Calc.fmtInt(it.capacityMah)} mAh" }
+                                        ?: "Start at 100% unplugged",
+                                    icon = Icons.Rounded.Science,
+                                    onClick = { open("capacity_test") }
+                                )
+                                else -> GroupedActionTile(
+                                    title = "Battery Life Test",
+                                    shape = shape,
+                                    subtitle = if (prefs.lifeStart > 0) "Running now · screen kept on"
+                                    else repo.lifeResults.maxByOrNull { it.t }?.let { "Last: ${Calc.fmtNumber(it.ratePerHour)}%/h" }
+                                        ?: "Standardised screen-on drain",
+                                    icon = Icons.Rounded.Timer,
+                                    onClick = { open("life_test") }
+                                )
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        val activeS = repo.activeSession?.takeIf { it.end > it.start }
+                        val chargeSessions = buildList {
+                            if (activeS != null) add(activeS to true)
+                            repo.sessions.sortedByDescending { it.end }.forEach { ses ->
+                                if (activeS == null || ses.start != activeS.start) add(ses to false)
+                            }
+                        }
+                        if (chargeSessions.isEmpty()) {
+                            EmptyHistoryCard(
+                                title = "No charges logged yet",
+                                body = if (prefs.monitor) "Plug in and charge — sessions save automatically with power and temperature graphs."
+                                else "Turn on Battery Monitor in Settings to log charges automatically."
+                            )
+                        } else {
+                            if (repo.sessions.isNotEmpty()) {
+                                MonthlyChargingSummaryCard(sessions = repo.sessions, targetLevel = prefs.chargeAlertLevel)
+                            }
+                            val grouped = chargeSessions.groupBy { (ses, live) -> if (live) "Today" else dayGroupLabel(ses.end.coerceAtLeast(ses.start)) }
+                            grouped.forEach { (dayLabel, dayList) ->
+                                SectionLabel(dayLabel)
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    dayList.forEachIndexed { idx, (ses, live) ->
+                                        val isOpen = expandedChargeKey == ses.start
+                                        ExpandableChargeSessionCard(
+                                            session = ses,
+                                            live = live,
+                                            index = idx,
+                                            count = dayList.size,
+                                            expanded = isOpen,
+                                            onToggle = { expandedChargeKey = if (isOpen) null else ses.start },
+                                            onOpenDetail = { open("session:${ses.start}") },
+                                            ratedMah = s.capacityMah
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    2 -> {
+                        val activeD = repo.activeDischarge?.takeIf { it.end == 0L && it.start > 0L }
+                        val drainList = buildList {
+                            if (activeD != null) add(activeD to true)
+                            repo.discharges.sortedByDescending { it.start }.forEach { d ->
+                                if (activeD == null || d.start != activeD.start) add(d to false)
+                            }
+                        }
+                        if (drainList.isEmpty()) {
+                            EmptyHistoryCard(
+                                title = "No discharges yet",
+                                body = if (prefs.monitor) "Unplug to build discharge history with screen-on and deep-sleep splits."
+                                else "Turn on Battery Monitor in Settings to record discharges automatically."
+                            )
+                        } else {
+                            val grouped = drainList.groupBy { (d, live) -> if (live) "Today" else dayGroupLabel(d.end.takeIf { it > 0L } ?: d.start) }
+                            grouped.forEach { (dayLabel, dayList) ->
+                                SectionLabel(dayLabel)
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    dayList.forEachIndexed { idx, (rec, live) ->
+                                        DischargeSessionCard(
+                                            record = rec,
+                                            live = live,
+                                            currentLevel = s.level,
+                                            repo = repo,
+                                            index = idx,
+                                            count = dayList.size,
+                                            onClick = { open("discharge:${rec.start}") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        val nights = repo.nights.sortedByDescending { it.end }
+                        val sem = batteryColors
+                        if (nights.isEmpty()) {
+                            EmptyHistoryCard(
+                                title = "No nights recorded yet",
+                                body = "Leave unplugged with screen off for 3+ hours overnight, or run a manual overnight test."
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            GroupedContainer(1) { _, shape ->
+                                GroupedActionTile(
+                                    title = "Overnight test & settings",
+                                    shape = shape,
+                                    subtitle = "Start a manual standby test or toggle morning summary",
+                                    icon = Icons.Rounded.Bedtime,
+                                    onClick = { open("overnight") }
+                                )
+                            }
+                        } else {
+                            val avgRate = nights.map { it.rate }.average()
+                            val avgDeep = nights.map { it.deepSleepPct }.average()
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                MetricCard("Average", "${Calc.fmtNumber(avgRate)} %/h", "${nights.size} nights", Modifier.weight(1f), iconVec = Icons.Rounded.Bedtime)
+                                MetricCard("Deep sleep", "${Calc.fmtNumber(avgDeep, 0)}%", "Avg doze share", Modifier.weight(1f), iconVec = Icons.Rounded.Schedule)
+                            }
+                            if (nights.size >= 2) {
+                                Spacer(Modifier.height(10.dp))
+                                AppCard(color = MaterialTheme.colorScheme.surfaceContainerLow, padding = PaddingValues(16.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Recent nights", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                                        Text("Avg ${Calc.fmtNumber(avgRate)}%/h", style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    val chartNights = nights.take(7).reversed()
+                                    val maxRate = (chartNights.maxOf { it.rate }.coerceAtLeast(1.0) * 1.15)
+                                    Row(
+                                        Modifier.fillMaxWidth().height(92.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        chartNights.forEach { n ->
+                                            val frac = (n.rate / maxRate).toFloat().coerceIn(0.08f, 1f)
+                                            val barColor = when {
+                                                n.rate <= 0.8 -> sem.healthy
+                                                n.rate <= 1.5 -> sem.caution
+                                                else -> sem.critical
+                                            }
+                                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(Calc.fmtNumber(n.rate, 1), style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                                Spacer(Modifier.height(4.dp))
+                                                Box(
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .height((56.dp * frac).coerceAtLeast(8.dp))
+                                                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                                                        .background(barColor)
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(Calc.fmtShortDate(n.start).substringBefore(" "), style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            SectionLabel("Saved nights")
+                            GroupedContainer(nights.size) { i, shape ->
+                                NightHistoryTile(
+                                    night = nights[i],
+                                    shape = shape,
+                                    onClick = { open("overnight") }
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            GroupedContainer(1) { _, shape ->
+                                GroupedActionTile(
+                                    title = "Overnight test & settings",
+                                    shape = shape,
+                                    subtitle = "Manual standby test & morning alert",
+                                    icon = Icons.Rounded.Bedtime,
+                                    onClick = { open("overnight") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHistoryCard(title: String, body: String) {
+    AppCard {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun NightHistoryTile(
+    night: NightRecord,
+    shape: androidx.compose.ui.graphics.Shape,
+    onClick: () -> Unit
+) {
+    val sem = batteryColors
+    val rateColor = when {
+        night.rate <= 0.8 -> sem.healthy
+        night.rate <= 1.5 -> sem.caution
+        else -> sem.critical
+    }
+    GroupedActionTile(
+        title = "Overnight · ${night.startLevel}% → ${night.endLevel}%",
+        subtitle = "${Calc.fmtDurationCompact(night.end - night.start)} · ${night.deepSleepPct.roundToInt()}% deep sleep",
+        value = "−${Calc.fmtNumber(night.rate)}%/h",
+        valueColor = rateColor,
+        icon = Icons.Rounded.Bedtime,
+        shape = shape,
+        onClick = onClick
+    )
+}
