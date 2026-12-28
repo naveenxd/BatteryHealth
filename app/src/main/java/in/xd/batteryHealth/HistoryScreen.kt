@@ -29,8 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,7 +124,7 @@ fun HistoryScreen(
                 else -> "$totalCount saved"
             },
             action = {
-                TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
+                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
             }
         )
 
