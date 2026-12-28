@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -25,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,10 +70,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,7 +86,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,24 +100,32 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private var pendingWidgetRoute by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Notifications.createChannels(applicationContext)
         AppRepo.get(applicationContext)
-        handleUpdateIntent(intent)
-        setContent { AppRoot() }
+        handleIncomingIntent(intent)
+        setContent {
+            AppRoot(
+                pendingRoute = pendingWidgetRoute,
+                onConsumeRoute = { pendingWidgetRoute = null }
+            )
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleUpdateIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    private fun handleUpdateIntent(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(Notifications.EXTRA_OPEN_UPDATE, false) == true) {
             intent.removeExtra(Notifications.EXTRA_OPEN_UPDATE)
             if (AppUpdater.lastCheckedInfo != null) {
@@ -119,6 +133,11 @@ class MainActivity : ComponentActivity() {
             } else {
                 AppUpdater.pendingForceSheet = true
             }
+        }
+        val widgetRoute = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
+        if (!widgetRoute.isNullOrBlank()) {
+            intent.removeExtra(EXTRA_OPEN_ROUTE)
+            pendingWidgetRoute = widgetRoute
         }
     }
 
@@ -147,7 +166,7 @@ enum class MainTab(
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot() {
+fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
     val context = LocalContext.current
     val repo = remember { AppRepo.get(context) }
     // Observe only lightweight themeVersion at the root so toggles/sliders never recompose the entire app shell.
@@ -262,6 +281,12 @@ fun AppRoot() {
                 "use_history" -> { routeStackStr = ""; switchTab(MainTab.History.ordinal, 2) }
                 "night_history" -> { routeStackStr = ""; switchTab(MainTab.History.ordinal, 3) }
                 else -> pushRoute(target)
+            }
+        }
+        LaunchedEffect(pendingRoute, setupDone) {
+            if (setupDone && !pendingRoute.isNullOrBlank()) {
+                openRoute(pendingRoute)
+                onConsumeRoute()
             }
         }
 
@@ -490,7 +515,7 @@ private fun TabContent(
     }
 }
 
-/** Iconic floating M3 Expressive capsule bottom navigation bar with spring sliding pill indicator. */
+/** Iconic floating M3 Expressive capsule bottom navigation bar with spring sliding pill indicator and hold-and-drag scrubbing. */
 @Composable
 private fun FloatingExpressiveNavBar(
     selectedIndex: Int,
@@ -500,6 +525,8 @@ private fun FloatingExpressiveNavBar(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(36.dp)
     val barHeight by animateDpAsState(
         targetValue = if (showLabels) 68.dp else 58.dp,
@@ -511,6 +538,25 @@ private fun FloatingExpressiveNavBar(
         animationSpec = ExpressiveMotion.spatialDefault(),
         label = "nav-icon-sz"
     )
+    val latestSelected by rememberUpdatedState(selectedIndex)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    var isDragging by remember { mutableStateOf(false) }
+    var dragTargetIndex by remember { mutableIntStateOf(selectedIndex) }
+    var dragFrac by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    val pillIndex = remember { Animatable(selectedIndex.toFloat()) }
+
+    LaunchedEffect(selectedIndex, isDragging) {
+        if (!isDragging) {
+            dragTargetIndex = selectedIndex
+            pillIndex.animateTo(selectedIndex.toFloat(), ExpressiveMotion.spatialBouncy())
+        }
+    }
+    val pillScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.05f else 1f,
+        animationSpec = ExpressiveMotion.spatialBouncy(),
+        label = "nav-pill-scale"
+    )
+
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -528,84 +574,136 @@ private fun FloatingExpressiveNavBar(
     ) {
         val count = MainTab.entries.size
         val itemWidth = maxWidth / count
-        val pillOffset by animateDpAsState(
-            targetValue = itemWidth * selectedIndex,
-            animationSpec = ExpressiveMotion.spatialBouncy(),
-            label = "nav-pill-offset"
-        )
+        val itemWidthPx = with(density) { itemWidth.toPx() }.coerceAtLeast(1f)
+        val activeIndex = if (isDragging) dragTargetIndex else selectedIndex
+
         Box(
             Modifier
-                .offset { IntOffset(pillOffset.roundToPx(), 0) }
-                .width(itemWidth)
-                .fillMaxHeight()
-                .clip(PillShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-        )
-        Row(Modifier.fillMaxSize()) {
-            MainTab.entries.forEachIndexed { idx, tab ->
-                val selected = idx == selectedIndex
-                val contentColor by animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = ExpressiveMotion.effectsDefault(),
-                    label = "nav-color"
-                )
-                val iconScale by animateFloatAsState(
-                    if (selected) 1.08f else 1f,
-                    animationSpec = ExpressiveMotion.spatialBouncy(),
-                    label = "nav-icon-scale"
-                )
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(PillShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            if (!selected) {
+                .fillMaxSize()
+                .pointerInput(count, itemWidthPx) {
+                    val maxIndex = (count - 1).toFloat()
+                    detectHorizontalDragGestures(
+                        onDragStart = { startOffset ->
+                            isDragging = true
+                            val pos = ((startOffset.x - itemWidthPx / 2f) / itemWidthPx).coerceIn(0f, maxIndex)
+                            val hovered = pos.roundToInt().coerceIn(0, count - 1)
+                            dragFrac = pos
+                            dragTargetIndex = hovered
+                            scope.launch { pillIndex.snapTo(pos) }
+                            if (hovered != latestSelected) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(idx)
                             }
                         },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label,
-                            tint = contentColor,
-                            modifier = Modifier.size(iconSize).graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val nextPos = (dragFrac + dragAmount / itemWidthPx).coerceIn(0f, maxIndex)
+                            val hovered = nextPos.roundToInt().coerceIn(0, count - 1)
+                            dragFrac = nextPos
+                            scope.launch { pillIndex.snapTo(nextPos) }
+                            if (hovered != dragTargetIndex) {
+                                dragTargetIndex = hovered
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                        )
-                        if (tab == MainTab.Charge && isCharging) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 5.dp, y = (-2).dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(batteryColors.charging)
-                            )
+                        },
+                        onDragEnd = {
+                            val target = dragTargetIndex
+                            isDragging = false
+                            if (target != latestSelected) {
+                                latestOnSelect(target)
+                            } else {
+                                scope.launch {
+                                    pillIndex.animateTo(latestSelected.toFloat(), ExpressiveMotion.spatialBouncy())
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            dragTargetIndex = latestSelected
+                            scope.launch {
+                                pillIndex.animateTo(latestSelected.toFloat(), ExpressiveMotion.spatialBouncy())
+                            }
                         }
+                    )
+                }
+        ) {
+            Box(
+                Modifier
+                    .offset { IntOffset((pillIndex.value * itemWidthPx).toInt(), 0) }
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleX = pillScale
+                        scaleY = pillScale
                     }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showLabels,
-                        enter = fadeIn(ExpressiveMotion.effectsTween(160)) + androidx.compose.animation.expandVertically(ExpressiveMotion.spatialFast()),
-                        exit = fadeOut(ExpressiveMotion.effectsTween(100)) + androidx.compose.animation.shrinkVertically(ExpressiveMotion.spatialFast())
+                    .clip(PillShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+            )
+            Row(Modifier.fillMaxSize()) {
+                MainTab.entries.forEachIndexed { idx, tab ->
+                    val selected = idx == activeIndex
+                    val contentColor by animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = ExpressiveMotion.effectsDefault(),
+                        label = "nav-color"
+                    )
+                    val iconScale by animateFloatAsState(
+                        if (selected) 1.08f else 1f,
+                        animationSpec = ExpressiveMotion.spatialBouncy(),
+                        label = "nav-icon-scale"
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(PillShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (idx != selectedIndex) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(idx)
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = contentColor,
-                                maxLines = 1
+                        Box {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(iconSize).graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                             )
+                            if (tab == MainTab.Charge && isCharging) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 5.dp, y = (-2).dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(batteryColors.charging)
+                                )
+                            }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showLabels,
+                            enter = fadeIn(ExpressiveMotion.effectsTween(160)) + androidx.compose.animation.expandVertically(ExpressiveMotion.spatialFast()),
+                            exit = fadeOut(ExpressiveMotion.effectsTween(100)) + androidx.compose.animation.shrinkVertically(ExpressiveMotion.spatialFast())
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = contentColor,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
