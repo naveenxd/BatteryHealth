@@ -31,14 +31,16 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -324,7 +326,7 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
                 .ifEmpty { listOf(ChangelogSection("What's new", listOf(ChangelogItem(null, "Bug fixes and improvements.")))) }
             val remoteEntry = ChangelogEntry(
                 version = remoteInfo.tag,
-                date = null,
+                date = remoteInfo.publishedDate.ifBlank { null },
                 sections = remoteSections,
                 isCurrent = false,
                 isUpdate = true
@@ -356,15 +358,29 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
         onBack = onBack,
         actions = {
             Box(Modifier.padding(end = 8.dp)) {
-                TonalIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = "Check for updates",
-                    onClick = {
-                        if (!isChecking) {
+                if (isChecking) {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    TonalIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "Check for updates",
+                        onClick = {
                             AppUpdater.triggerAction(context, repo, scope, openSheetOnAvailable = false)
                         }
-                    }
-                )
+                    )
+                }
             }
         }
     ) {
@@ -561,7 +577,10 @@ fun WhatsNewSheet(
 
     val dateText = remember(entry.date) { ChangelogParser.formatReleaseDate(entry.date) }
     val displayVer = entry.version.removePrefix("v").removePrefix("V")
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
 
     fun dismiss() {
         repo.prefs.lastSeenVersion = currentVer
