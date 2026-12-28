@@ -288,11 +288,12 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
         }
 
         SectionLabel("App")
-        GroupedContainer(4, modifier = Modifier.staggeredEnter(3)) { i, shape ->
+        GroupedContainer(5, modifier = Modifier.staggeredEnter(3)) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile("Home screen widgets", shape, subtitle = "6 Material 3 widgets", icon = Icons.Rounded.Widgets, onClick = { open("settings_widgets") })
-                1 -> GroupedActionTile("About Battery Health", shape, subtitle = "v${AppUpdater.currentVersion(context)} · Updates & developer", icon = Icons.Rounded.Info, iconBg = MaterialTheme.colorScheme.primaryContainer, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, onClick = { open("settings_about") })
-                2 -> GroupedActionTile("Diagnostics & device", shape, subtitle = "${Build.MODEL} · Logs & calibration", icon = Icons.Rounded.BugReport, onClick = { open("settings_diagnostics") })
+                1 -> GroupedActionTile("Changelog", shape, subtitle = "Version history · v${AppUpdater.currentVersion(context)}", icon = Icons.Rounded.NewReleases, onClick = { open("whats_new") })
+                2 -> GroupedActionTile("About Battery Health", shape, subtitle = "v${AppUpdater.currentVersion(context)} · Updates & developer", icon = Icons.Rounded.Info, iconBg = MaterialTheme.colorScheme.primaryContainer, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, onClick = { open("settings_about") })
+                3 -> GroupedActionTile("Diagnostics & device", shape, subtitle = "${Build.MODEL} · Logs & calibration", icon = Icons.Rounded.BugReport, onClick = { open("settings_diagnostics") })
                 else -> GroupedActionTile("Maintenance & reset", shape, subtitle = "Clear data or replay setup", icon = Icons.Rounded.RestartAlt, iconBg = MaterialTheme.colorScheme.surfaceContainerHighest, iconTint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = { open("settings_maintenance") })
             }
         }
@@ -787,7 +788,7 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             val isInstalling = updateState is UpdateState.Installing
             GroupedActionTile(
                 "Updates",
-                shape = groupedItemShape(0, 4, openBottom = isDownloading || isInstalling),
+                shape = groupedItemShape(0, 3, openBottom = isDownloading || isInstalling),
                 subtitle = updateSubtitle,
                 value = updateValue,
                 valueColor = if (updateState is UpdateState.Available || updateState is UpdateState.Ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -800,13 +801,14 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(groupedItemShape(0, 4, openTop = true))
+                        .clip(groupedItemShape(0, 3, openTop = true))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
                 ) {
                     if (updateState is UpdateState.Downloading) {
+                        val smoothP = smoothDownloadProgress(updateState.progress)
                         LinearWavyProgressIndicator(
-                            progress = { updateState.progress },
+                            progress = { smoothP },
                             modifier = Modifier.fillMaxWidth().height(10.dp),
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -823,22 +825,15 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 }
             }
             GroupedActionTile(
-                "What's new",
-                shape = groupedItemShape(1, 4),
-                subtitle = "Changes in v$currentVer & earlier versions",
-                icon = Icons.Rounded.NewReleases,
-                onClick = { open("whats_new") }
-            )
-            GroupedActionTile(
                 "Source code",
-                shape = groupedItemShape(2, 4),
+                shape = groupedItemShape(1, 3),
                 subtitle = "github.com/naveenxd/BatteryHealth",
                 icon = Icons.Rounded.Code,
                 onClick = { Sharing.openUrl(context, "https://github.com/naveenxd/BatteryHealth") }
             )
             GroupedActionTile(
                 "Releases",
-                shape = groupedItemShape(3, 4),
+                shape = groupedItemShape(2, 3),
                 subtitle = "Open GitHub releases page",
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 onClick = { Sharing.openUrl(context, "https://github.com/naveenxd/BatteryHealth/releases") }
