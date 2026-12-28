@@ -253,36 +253,24 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             )
         }
 
-        // Streamlined sub-page hubs (alerts live exclusively in Charge tab — zero duplicated sliders!)
-        val alertsSummary = buildList {
-            if (prefs.chargeAlert) add("${prefs.chargeAlertLevel}%")
-            if (prefs.tempAlert) add("${prefs.tempAlertC}°C")
-        }.joinToString(" · ").ifBlank { "Off" }
-
+        // Streamlined sub-page hubs (alerts live exclusively in Charge tab)
         SectionLabel("Battery & Monitoring")
-        GroupedContainer(5, modifier = Modifier.staggeredEnter(2)) { i, shape ->
+        GroupedContainer(4, modifier = Modifier.staggeredEnter(2)) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile(
-                    "Charge & heat alerts", shape,
-                    subtitle = "Managed in Charge tab",
-                    value = alertsSummary,
-                    icon = Icons.Rounded.Bolt,
-                    onClick = { open("tab_charging") }
-                )
-                1 -> GroupedActionTile(
                     "Hardware & chip info", shape,
                     subtitle = "Fuel gauge, voltage, current & specs",
                     icon = Icons.Rounded.Memory,
                     onClick = { open("info") }
                 )
-                2 -> GroupedActionTile(
+                1 -> GroupedActionTile(
                     "Calibration & inputs", shape,
                     subtitle = "Capacity, Settings % & charge limit hint",
                     value = s.capacityMah?.let { "${Calc.fmtInt(it)} mAh" },
                     icon = Icons.Rounded.BatteryStd,
                     onClick = { open("settings_calibration") }
                 )
-                3 -> GroupedActionTile(
+                2 -> GroupedActionTile(
                     "Monitoring & overnight", shape,
                     subtitle = "Style, usage access & night detection",
                     value = when (prefs.hideNotif) { 1 -> "Quiet"; 2 -> "Hidden"; else -> "Live" },
