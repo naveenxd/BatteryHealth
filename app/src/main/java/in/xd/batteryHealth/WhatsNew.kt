@@ -20,17 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -49,18 +45,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private const val EXPAND_AUTO = "__auto__"
 
 data class ChangelogItem(
     val lead: String?,
@@ -144,7 +140,7 @@ object ChangelogParser {
             if (currentItems.isNotEmpty()) {
                 sections.add(
                     ChangelogSection(
-                        title = currentTitle ?: "Highlights",
+                        title = currentTitle ?: "What's new",
                         items = currentItems.toList()
                     )
                 )
@@ -170,9 +166,7 @@ object ChangelogParser {
                     val content = line.drop(2).trim()
                     if (content.isNotEmpty()) currentItems.add(parseItem(content))
                 }
-                else -> {
-                    currentItems.add(parseItem(line))
-                }
+                else -> currentItems.add(parseItem(line))
             }
         }
         flushSection()
@@ -216,92 +210,58 @@ object ChangelogParser {
     }
 }
 
-private data class SectionVisual(
-    val icon: ImageVector,
-    val badgeBg: Color,
-    val badgeFg: Color
-)
-
 @Composable
-private fun sectionVisualFor(title: String): SectionVisual {
+private fun sectionTint(title: String): Color {
     val scheme = MaterialTheme.colorScheme
     val sem = batteryColors
     val key = title.lowercase(Locale.ROOT)
     return when {
-        key.contains("add") || key.contains("new") || key.contains("highlight") ->
-            SectionVisual(Icons.Rounded.AutoAwesome, scheme.primaryContainer, scheme.onPrimaryContainer)
-        key.contains("chang") || key.contains("improv") || key.contains("update") || key.contains("polish") ->
-            SectionVisual(Icons.Rounded.Tune, scheme.secondaryContainer, scheme.onSecondaryContainer)
-        key.contains("fix") || key.contains("reliab") || key.contains("stabil") ->
-            SectionVisual(Icons.Rounded.CheckCircle, sem.healthyContainer, sem.onHealthyContainer)
-        key.contains("remov") || key.contains("deprecat") ->
-            SectionVisual(Icons.Rounded.RemoveCircleOutline, sem.cautionContainer, sem.onCautionContainer)
-        else ->
-            SectionVisual(Icons.Rounded.Info, scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+        key.contains("add") || key.contains("new") || key.contains("highlight") -> scheme.primary
+        key.contains("fix") || key.contains("reliab") || key.contains("stabil") -> sem.healthy
+        key.contains("remov") || key.contains("deprecat") -> sem.caution
+        else -> scheme.onSurfaceVariant
     }
 }
 
 /**
- * Reusable sectioned changelog renderer used in both WhatsNewScreen and UpdateBottomSheet:
- * each section gets a tinted icon header, and each change sits on its own grouped row card.
+ * Calm, flat sectioned changelog layout (no nested box-in-box clutter):
+ * crisp tinted section label + clean bullet rows directly on the parent card surface.
  */
 @Composable
 fun ChangelogSectionsView(
     sections: List<ChangelogSection>,
-    modifier: Modifier = Modifier,
-    rowContainer: Color = MaterialTheme.colorScheme.surfaceContainerLow
+    modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         sections.forEach { section ->
-            val vis = sectionVisualFor(section.title)
-            Column(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 2.dp, end = 2.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(26.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(vis.badgeBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(vis.icon, contentDescription = null, tint = vis.badgeFg, modifier = Modifier.size(15.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        section.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Pill(
-                        text = section.items.size.toString(),
-                        container = vis.badgeBg,
-                        content = vis.badgeFg
-                    )
-                }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    section.items.forEachIndexed { idx, item ->
-                        Column(
+            val accent = sectionTint(section.title)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    section.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+                section.items.forEach { item ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Box(
                             Modifier
-                                .fillMaxWidth()
-                                .clip(groupedItemShape(idx, section.items.size, outer = 18.dp, inner = 5.dp))
-                                .background(rowContainer)
-                                .padding(horizontal = 14.dp, vertical = 11.dp)
-                        ) {
+                                .padding(top = 7.dp)
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.72f))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
                             if (item.lead != null) {
                                 Text(
                                     item.lead,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 if (item.body.isNotBlank()) {
-                                    Spacer(Modifier.height(2.dp))
+                                    Spacer(Modifier.height(1.dp))
                                     Text(
                                         item.body,
                                         style = MaterialTheme.typography.bodySmall,
@@ -312,7 +272,7 @@ fun ChangelogSectionsView(
                                 Text(
                                     item.body,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -324,8 +284,8 @@ fun ChangelogSectionsView(
 }
 
 /**
- * Dedicated What's New page accessible anytime from Settings → About → What's new:
- * renders a card per version with release date, status pill, and collapsible older versions.
+ * Clean What's New screen: one card per version, every version (including current) can be
+ * collapsed cleanly, backed by bundled CHANGELOG.md plus live GitHub release checks.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -354,7 +314,7 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
         val remoteNewer = remoteInfo != null && AppUpdater.isNewer(normCur, remoteInfo.tag)
         if (remoteNewer) {
             val remoteSections = ChangelogParser.parseReleaseNotes(remoteInfo.notes)
-                .ifEmpty { listOf(ChangelogSection("What's new", listOf(ChangelogItem(null, "Bug fixes, stability improvements, and polish.")))) }
+                .ifEmpty { listOf(ChangelogSection("What's new", listOf(ChangelogItem(null, "Bug fixes and improvements.")))) }
             val remoteEntry = ChangelogEntry(
                 version = remoteInfo.tag,
                 date = null,
@@ -371,15 +331,15 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
         }
     }
 
-    var expandedVersions by rememberSaveable {
-        mutableStateOf(entries.firstOrNull()?.version ?: "")
-    }
-    val expandedSet = remember(expandedVersions) {
-        expandedVersions.split("\n").filter { it.isNotEmpty() }.toSet()
+    // EXPAND_AUTO opens the latest version on first visit only; empty string means all collapsed.
+    var expandedState by rememberSaveable { mutableStateOf(EXPAND_AUTO) }
+    val expandedSet = remember(expandedState, entries) {
+        if (expandedState == EXPAND_AUTO) setOfNotNull(entries.firstOrNull()?.version)
+        else expandedState.split("\n").filter { it.isNotEmpty() }.toSet()
     }
     fun toggleVersion(ver: String) {
         val next = if (ver in expandedSet) expandedSet - ver else expandedSet + ver
-        expandedVersions = next.joinToString("\n")
+        expandedState = next.joinToString("\n")
     }
 
     val isChecking = updateState is UpdateState.Checking
@@ -404,10 +364,10 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         if (entries.isEmpty()) {
             AppCard {
-                Text("No release notes available", style = MaterialTheme.typography.titleMedium)
+                Text("No release notes yet", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Check GitHub Releases for the latest changes.",
+                    "Check GitHub Releases for the latest updates.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -415,12 +375,11 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
             return@SubScreen
         }
 
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            entries.forEachIndexed { idx, entry ->
-                val isOpen = entry.version in expandedSet || (expandedSet.isEmpty() && idx == 0)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            entries.forEach { entry ->
                 VersionChangelogCard(
                     entry = entry,
-                    expanded = isOpen,
+                    expanded = entry.version in expandedSet,
                     onToggle = { toggleVersion(entry.version) },
                     updateState = if (entry.isUpdate) updateState else null,
                     onUpdateClick = {
@@ -443,17 +402,16 @@ private fun VersionChangelogCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
-    val chevronRot by animateFloatAsState(if (expanded) 180f else 0f, ExpressiveMotion.screenTween(300), label = "ver-chev")
+    val chevronRot by animateFloatAsState(if (expanded) 180f else 0f, ExpressiveMotion.screenTween(280), label = "ver-chev")
     val dateText = remember(entry.date) { ChangelogParser.formatReleaseDate(entry.date) }
     val totalChanges = remember(entry.sections) { entry.sections.sumOf { it.items.size } }
-    val isHighlighted = entry.isUpdate || entry.isCurrent
-    val cardBg = if (entry.isUpdate) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val cardBg = if (entry.isUpdate) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
     else MaterialTheme.colorScheme.surfaceContainerLow
 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(cardBg)
     ) {
         Row(
@@ -469,7 +427,7 @@ private fun VersionChangelogCard(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Version ${entry.version.removePrefix("v").removePrefix("V")}",
+                        entry.version.removePrefix("v").removePrefix("V"),
                         style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -482,14 +440,14 @@ private fun VersionChangelogCard(
                         )
                         entry.isCurrent -> Pill(
                             text = "Current",
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }
                 Spacer(Modifier.height(2.dp))
                 val subtitle = listOfNotNull(
-                    dateText ?: if (entry.isUpdate) "Available on GitHub" else null,
+                    dateText ?: if (entry.isUpdate) "Available now" else null,
                     "$totalChanges ${if (totalChanges == 1) "change" else "changes"}"
                 ).joinToString(" · ")
                 Text(
@@ -501,7 +459,7 @@ private fun VersionChangelogCard(
             Icon(
                 Icons.Rounded.ExpandMore,
                 contentDescription = if (expanded) "Collapse" else "Expand",
-                tint = if (isHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp).rotate(chevronRot)
             )
         }
@@ -527,7 +485,7 @@ private fun VersionChangelogCard(
                     }
                     is UpdateState.Installing -> {
                         Text(
-                            "Installing update…",
+                            "Installing…",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -552,20 +510,17 @@ private fun VersionChangelogCard(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(ExpressiveMotion.screenTween(340)) + fadeIn(ExpressiveMotion.effectsTween(200)),
-            exit = shrinkVertically(ExpressiveMotion.screenTween(240)) + fadeOut(ExpressiveMotion.effectsTween(140))
+            enter = expandVertically(ExpressiveMotion.screenTween(300)) + fadeIn(ExpressiveMotion.effectsTween(180)),
+            exit = shrinkVertically(ExpressiveMotion.screenTween(220)) + fadeOut(ExpressiveMotion.effectsTween(120))
         ) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 16.dp)
+                    .padding(start = 18.dp, end = 18.dp, bottom = 18.dp)
             ) {
                 DividerLine()
-                Spacer(Modifier.height(12.dp))
-                ChangelogSectionsView(
-                    sections = entry.sections,
-                    rowContainer = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
+                Spacer(Modifier.height(14.dp))
+                ChangelogSectionsView(sections = entry.sections)
             }
         }
     }
