@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.5.2] - 2026-12-28
+
+### Fixed
+- **Active tab re-tap crash**: removed `TopAppBarState.heightOffset` mutation that could crash when tapping the current bottom-nav tab, keeping scroll-to-top safe and smooth.
+
+### Changed
+- **Restored clean tab headers**: switched `Health`, `Charge`, `Drain`, and `History` back to the static `PageHeader` layout.
+- **Redesigned This week summary**: replaced the flat strip in History → All with 3 grouped pill tiles (`Avg SOT`, `Night /h`, `Charges`) with tinted mini icon badges.
+- **Cleaner Health cell benchmark**: removed the `80%` micro-label above the dashed threshold line.
+
 ## [v1.5.1] - 2026-12-28
 
 ### Fixed
