@@ -455,7 +455,7 @@ private fun WeeklySummaryStrip(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 8.dp, bottomEnd = 8.dp),
             icon = Icons.Rounded.Timer,
-            iconTint = MaterialTheme.colorScheme.primary,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
             iconBg = MaterialTheme.colorScheme.primaryContainer,
             value = avgScreenOnMs?.let { Calc.fmtDurationCompact(it) } ?: "—",
             valueColor = MaterialTheme.colorScheme.onSurface,
@@ -465,8 +465,8 @@ private fun WeeklySummaryStrip(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(8.dp),
             icon = Icons.Rounded.Bedtime,
-            iconTint = nightColor,
-            iconBg = nightColor.copy(alpha = 0.14f),
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            iconBg = MaterialTheme.colorScheme.primaryContainer,
             value = avgNightRate?.let { "−${Calc.fmtNumber(it)}%" } ?: "—",
             valueColor = nightColor,
             label = "Night /h"
@@ -475,10 +475,10 @@ private fun WeeklySummaryStrip(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 20.dp, bottomEnd = 20.dp),
             icon = Icons.Rounded.Bolt,
-            iconTint = sem.charging,
-            iconBg = sem.healthyContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            iconBg = MaterialTheme.colorScheme.primaryContainer,
             value = chargeCount.toString(),
-            valueColor = sem.charging,
+            valueColor = MaterialTheme.colorScheme.onSurface,
             label = if (chargeCount == 1) "Charge" else "Charges"
         )
     }
