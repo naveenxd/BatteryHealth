@@ -172,6 +172,14 @@ fun AppRoot() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(setupDone) {
+        if (setupDone) {
+            val curVer = AppUpdater.currentVersion(context)
+            if (repo.prefs.lastSeenVersion != curVer) {
+                AppUpdater.showWhatsNewSheet = true
+            }
+        }
+    }
     LaunchedEffect(repo) {
         while (true) {
             if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -259,6 +267,7 @@ fun AppRoot() {
                                 key == "__setup__" -> SetupFlow(repo, onDone = {
                                     repo.prefs.setupDone = true
                                     repo.prefs.setupStep = 0
+                                    repo.prefs.lastSeenVersion = AppUpdater.currentVersion(context)
                                     routeStackStr = ""
                                     tabIndex = MainTab.Health.ordinal
                                     repo.notifyPrefs()
@@ -317,8 +326,9 @@ fun AppRoot() {
                         }
                     }
                 }
-                if (AppUpdater.showSheet) {
-                    UpdateBottomSheet(repo, onOpenChangelog = { openRoute("whats_new") })
+                when {
+                    AppUpdater.showSheet -> UpdateBottomSheet(repo, onOpenChangelog = { openRoute("whats_new") })
+                    AppUpdater.showWhatsNewSheet && setupDone -> WhatsNewSheet(repo, onOpenChangelog = { openRoute("whats_new") })
                 }
                 }
             }
