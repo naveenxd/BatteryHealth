@@ -45,12 +45,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -81,6 +81,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -114,9 +115,9 @@ enum class MainTab(
     val unselectedIcon: ImageVector
 ) {
     Health("Health", Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder),
-    Usage("Usage", Icons.Rounded.Bolt, Icons.Outlined.Bolt),
-    Info("Info", Icons.Rounded.Memory, Icons.Outlined.Memory),
-    Settings("Settings", Icons.Rounded.Tune, Icons.Outlined.Tune)
+    Charge("Charge", Icons.Rounded.Bolt, Icons.Outlined.Bolt),
+    Drain("Drain", Icons.Rounded.Speed, Icons.Outlined.Speed),
+    History("History", Icons.Rounded.History, Icons.Outlined.History)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -132,9 +133,9 @@ fun AppRoot() {
     val accentPreset = remember(themeVer) { repo.prefs.accentPreset }
     val setupDone = remember(repo.prefsVersion, repo.uiVersion) { repo.prefs.setupDone }
     val healthScroll = rememberScrollState()
-    val usageScroll = rememberScrollState()
-    val infoScroll = rememberScrollState()
-    val settingsScroll = rememberScrollState()
+    val chargeScroll = rememberScrollState()
+    val drainScroll = rememberScrollState()
+    val historyScroll = rememberScrollState()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, repo) {
         val observer = LifecycleEventObserver { _, event ->
@@ -163,17 +164,32 @@ fun AppRoot() {
         amoledDark = amoledDark,
         accentPreset = accentPreset
     ) {
-        var route by rememberSaveable { mutableStateOf<String?>(null) }
+        var routeStackStr by rememberSaveable { mutableStateOf("") }
         var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-        var usageSegment by rememberSaveable { mutableIntStateOf(0) }
+        var historyFilter by rememberSaveable { mutableIntStateOf(0) }
+        val routeStack = remember(routeStackStr) { routeStackStr.split("\n").filter { it.isNotEmpty() } }
+        val currentRoute = routeStack.lastOrNull()
 
+        val pushRoute: (String) -> Unit = { target ->
+            if (routeStack.lastOrNull() != target) {
+                routeStackStr = (routeStack + target).joinToString("\n")
+            }
+        }
+        val popRoute: () -> Unit = {
+            if (routeStack.isNotEmpty()) {
+                routeStackStr = routeStack.dropLast(1).joinToString("\n")
+            }
+        }
         val openRoute: (String) -> Unit = { target ->
             when (target) {
-                "tab_health" -> { route = null; tabIndex = MainTab.Health.ordinal }
-                "tab_usage" -> { route = null; tabIndex = MainTab.Usage.ordinal }
-                "tab_charging" -> { route = null; tabIndex = MainTab.Usage.ordinal; usageSegment = 1 }
-                "tab_discharging" -> { route = null; tabIndex = MainTab.Usage.ordinal; usageSegment = 2 }
-                else -> route = target
+                "tab_health" -> { routeStackStr = ""; tabIndex = MainTab.Health.ordinal }
+                "tab_charging" -> { routeStackStr = ""; tabIndex = MainTab.Charge.ordinal }
+                "tab_usage", "tab_discharging" -> { routeStackStr = ""; tabIndex = MainTab.Drain.ordinal }
+                "tab_history" -> { routeStackStr = ""; tabIndex = MainTab.History.ordinal }
+                "charge_history" -> { routeStackStr = ""; tabIndex = MainTab.History.ordinal; historyFilter = 1 }
+                "use_history" -> { routeStackStr = ""; tabIndex = MainTab.History.ordinal; historyFilter = 2 }
+                "night_history" -> { routeStackStr = ""; tabIndex = MainTab.History.ordinal; historyFilter = 3 }
+                else -> pushRoute(target)
             }
         }
 
@@ -187,23 +203,24 @@ fun AppRoot() {
                 Box(Modifier.fillMaxSize()) {
                     val destKey = when {
                         !setupDone -> "__setup__"
-                        route != null -> "sub:$route"
+                        currentRoute != null -> "sub:${routeStack.size}:$currentRoute"
                         else -> "__shell__"
                     }
                     AnimatedContent(
                         targetState = destKey,
                         transitionSpec = {
-                            val enteringSub = targetState.startsWith("sub:")
-                            val leavingSub = initialState.startsWith("sub:")
+                            fun depth(k: String): Int = if (!k.startsWith("sub:")) 0 else k.removePrefix("sub:").substringBefore(":").toIntOrNull() ?: 1
+                            val initDepth = depth(initialState)
+                            val targetDepth = depth(targetState)
                             when {
-                                enteringSub -> (slideInHorizontally(ExpressiveMotion.spatialDefault()) { it / 5 } +
+                                targetDepth > initDepth -> (slideInHorizontally(ExpressiveMotion.spatialDefault()) { it / 5 } +
                                     scaleIn(ExpressiveMotion.spatialDefault(), initialScale = 0.96f) +
                                     fadeIn(tween(220)))
                                     .togetherWith(
                                         scaleOut(ExpressiveMotion.spatialFast(), targetScale = 0.96f) +
                                             fadeOut(tween(150))
                                     )
-                                leavingSub -> (scaleIn(ExpressiveMotion.spatialDefault(), initialScale = 0.97f) +
+                                targetDepth < initDepth -> (scaleIn(ExpressiveMotion.spatialDefault(), initialScale = 0.97f) +
                                     fadeIn(tween(220)))
                                     .togetherWith(
                                         slideOutHorizontally(ExpressiveMotion.spatialFast()) { it / 4 } +
@@ -219,14 +236,14 @@ fun AppRoot() {
                                 key == "__setup__" -> SetupFlow(repo, onDone = {
                                     repo.prefs.setupDone = true
                                     repo.prefs.setupStep = 0
-                                    route = null
+                                    routeStackStr = ""
                                     tabIndex = MainTab.Health.ordinal
                                     repo.notifyPrefs()
                                 })
                                 key.startsWith("sub:") -> RouteHost(
-                                    route = key.removePrefix("sub:"),
+                                    route = key.removePrefix("sub:").substringAfter(":"),
                                     repo = repo,
-                                    close = { route = null },
+                                    close = popRoute,
                                     open = openRoute
                                 )
                                 else -> MainShell(
@@ -234,9 +251,9 @@ fun AppRoot() {
                                     open = openRoute,
                                     tabIndex = tabIndex,
                                     onTab = { tabIndex = it },
-                                    usageSegment = usageSegment,
-                                    onUsageSegment = { usageSegment = it },
-                                    scrollStates = listOf(healthScroll, usageScroll, infoScroll, settingsScroll)
+                                    historyFilter = historyFilter,
+                                    onHistoryFilter = { historyFilter = it },
+                                    scrollStates = listOf(healthScroll, chargeScroll, drainScroll, historyScroll)
                                 )
                             }
                         }
@@ -249,7 +266,7 @@ fun AppRoot() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = if (route == null) 96.dp else 28.dp),
+                            .padding(horizontal = 24.dp, vertical = if (currentRoute == null) 96.dp else 28.dp),
                         enter = fadeIn(tween(160)) + scaleIn(ExpressiveMotion.spatialBouncy(), initialScale = 0.88f),
                         exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f)
                     ) {
@@ -278,7 +295,7 @@ fun AppRoot() {
                     }
                 }
                 if (AppUpdater.showSheet) {
-                    UpdateBottomSheet(repo)
+                    UpdateBottomSheet(repo, onOpenChangelog = { openRoute("whats_new") })
                 }
                 }
             }
@@ -292,8 +309,8 @@ private fun MainShell(
     open: (String) -> Unit,
     tabIndex: Int,
     onTab: (Int) -> Unit,
-    usageSegment: Int,
-    onUsageSegment: (Int) -> Unit,
+    historyFilter: Int,
+    onHistoryFilter: (Int) -> Unit,
     scrollStates: List<ScrollState>
 ) {
     val selectedIndex = tabIndex.coerceIn(0, MainTab.entries.size - 1)
@@ -317,7 +334,7 @@ private fun MainShell(
                             icon = {
                                 Box {
                                     Icon(if (selected) t.selectedIcon else t.unselectedIcon, contentDescription = t.label)
-                                    if (t == MainTab.Usage && isCharging) {
+                                    if (t == MainTab.Charge && isCharging) {
                                         Box(
                                             Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp)
                                                 .size(7.dp).clip(CircleShape).background(batteryColors.charging)
@@ -340,12 +357,12 @@ private fun MainShell(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    TabContent(repo, selectedIndex, usageSegment, onUsageSegment, scrollStates, open)
+                    TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
                 }
             }
         } else {
             Box(Modifier.fillMaxSize()) {
-                TabContent(repo, selectedIndex, usageSegment, onUsageSegment, scrollStates, open)
+                TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
                 // Soft status-bar scrim so scrolled content fades cleanly under system clock/icons
                 Box(
                     Modifier
@@ -381,8 +398,8 @@ private fun MainShell(
 private fun TabContent(
     repo: AppRepo,
     selectedIndex: Int,
-    usageSegment: Int,
-    onUsageSegment: (Int) -> Unit,
+    historyFilter: Int,
+    onHistoryFilter: (Int) -> Unit,
     scrollStates: List<ScrollState>,
     open: (String) -> Unit
 ) {
@@ -397,9 +414,9 @@ private fun TabContent(
     ) { index ->
         when (MainTab.entries[index]) {
             MainTab.Health -> HealthScreen(repo, open, scrollStates[0])
-            MainTab.Usage -> UsageScreen(repo, usageSegment, onUsageSegment, open, scrollStates[1])
-            MainTab.Info -> InfoScreen(repo, open, scrollStates[2])
-            MainTab.Settings -> SettingsScreen(repo, open, scrollStates[3])
+            MainTab.Charge -> ChargeScreen(repo, open, scrollStates[1])
+            MainTab.Drain -> DrainScreen(repo, open, scrollStates[2])
+            MainTab.History -> HistoryScreen(repo, historyFilter, onHistoryFilter, open, scrollStates[3])
         }
     }
 }
@@ -449,7 +466,7 @@ private fun FloatingExpressiveNavBar(
         )
         Box(
             Modifier
-                .offset(x = pillOffset)
+                .offset { IntOffset(pillOffset.roundToPx(), 0) }
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(PillShape)
@@ -495,7 +512,7 @@ private fun FloatingExpressiveNavBar(
                                 scaleY = iconScale
                             }
                         )
-                        if (tab == MainTab.Usage && isCharging) {
+                        if (tab == MainTab.Charge && isCharging) {
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
@@ -549,6 +566,8 @@ private fun RouteHost(route: String, repo: AppRepo, close: () -> Unit, open: (St
         route == "capacity_test" -> CapacityTestScreen(repo, close)
         route == "life_test" -> LifeTestScreen(repo, close)
         route == "advanced" -> AdvancedScreen(repo, close, open)
+        route == "settings" -> SettingsScreen(repo, close, open)
+        route == "info" -> InfoScreen(repo, close, open)
         route == "settings_monitor" -> MonitorSettingsScreen(repo, close, open)
         route == "settings_calibration" -> CalibrationSettingsScreen(repo, close)
         route == "settings_monitoring" -> MonitoringHubScreen(repo, close, open)
@@ -556,6 +575,7 @@ private fun RouteHost(route: String, repo: AppRepo, close: () -> Unit, open: (St
         route == "settings_feedback" -> FeedbackScreen(repo, close)
         route == "settings_diagnostics" -> DiagnosticsScreen(repo, close, open)
         route == "settings_about" -> AboutScreen(repo, close, open)
+        route == "whats_new" -> WhatsNewScreen(repo, close)
         route == "settings_info" -> PhoneInfoScreen(repo, close)
         route == "settings_maintenance" -> MaintenanceScreen(repo, close)
         route == "methodology" -> MethodologyScreen(close)
