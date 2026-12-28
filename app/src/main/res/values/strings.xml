@@ -1,9 +1,13 @@
 <resources>
     <string name="app_name">Battery Health</string>
-    <string name="widget_battery">Battery Health · Battery</string>
-    <string name="widget_temp">Battery Health · Temperature</string>
-    <string name="widget_power">Battery Health · Charging Power</string>
-    <string name="widget_voltage">Battery Health · Voltage</string>
-    <string name="widget_status">Battery Health · Status</string>
-    <string name="widget_apps">Battery Health · Top Battery Use</string>
+    <string name="w_pill_name">Battery Pill</string>
+    <string name="w_pill_desc">Live ring gauge, status, and charging ETA or time left</string>
+    <string name="w_health_cell_name">Health Cell</string>
+    <string name="w_health_cell_desc" formatted="false">Signature health cell with 80% benchmark and capacity</string>
+    <string name="w_strip_name">Telemetry Strip</string>
+    <string name="w_strip_desc">4 quick-tap pills for level, power, temperature, and time</string>
+    <string name="w_dashboard_name">Battery Dashboard</string>
+    <string name="w_dashboard_desc">Overview uniting Health, Screen on, and ETA or Care score</string>
+    <string name="w_top_apps_name">Top Drain Apps</string>
+    <string name="w_top_apps_desc">Top 3 battery-using apps from Advanced Mode</string>
 </resources>

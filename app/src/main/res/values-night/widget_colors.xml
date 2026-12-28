@@ -1,0 +1,18 @@
+<resources>
+    <color name="w_surface">#161F1C</color>
+    <color name="w_tile">#202B27</color>
+    <color name="w_text">#E3ECE7</color>
+    <color name="w_text_muted">#9FB1A8</color>
+    <color name="w_accent">#77DABF</color>
+    <color name="w_accent_soft">#0D4F3E</color>
+    <color name="w_charging_bg">#0F3D30</color>
+    <color name="w_charging_text">#B9F3DE</color>
+    <color name="w_charging_muted">#7CCBAE</color>
+    <color name="w_caution_bg">#462B00</color>
+    <color name="w_caution_text">#FFD49B</color>
+    <color name="w_crit_bg">#561614</color>
+    <color name="w_crit_text">#FFB4AB</color>
+    <color name="w_badge_bg">#273630</color>
+    <color name="w_track">#2E3C36</color>
+    <color name="w_stroke">#22FFFFFF</color>
+</resources>
