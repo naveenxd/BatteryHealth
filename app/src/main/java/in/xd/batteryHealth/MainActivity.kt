@@ -1,5 +1,6 @@
 package `in`.xd.batteryHealth
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -66,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +89,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,7 +97,25 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Notifications.createChannels(applicationContext)
         AppRepo.get(applicationContext)
+        handleUpdateIntent(intent)
         setContent { AppRoot() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateIntent(intent)
+    }
+
+    private fun handleUpdateIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(Notifications.EXTRA_OPEN_UPDATE, false) == true) {
+            intent.removeExtra(Notifications.EXTRA_OPEN_UPDATE)
+            if (AppUpdater.lastCheckedInfo != null) {
+                AppUpdater.showSheet = true
+            } else {
+                AppUpdater.pendingForceSheet = true
+            }
+        }
     }
 
     override fun onResume() {
@@ -137,17 +158,19 @@ fun AppRoot() {
     val drainScroll = rememberScrollState()
     val historyScroll = rememberScrollState()
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, repo) {
+    val scope = rememberCoroutineScope()
+    DisposableEffect(lifecycleOwner, repo, setupDone) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) repo.tick()
+            when (event) {
+                Lifecycle.Event.ON_START -> if (setupDone) {
+                    scope.launch { runCatching { AppUpdater.checkOnOpen(context, repo.prefs) } }
+                }
+                Lifecycle.Event.ON_RESUME -> repo.tick()
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(repo, setupDone) {
-        if (setupDone) {
-            runCatching { AppUpdater.maybeAutoCheck(context, repo.prefs) }
-        }
     }
     LaunchedEffect(repo) {
         while (true) {
