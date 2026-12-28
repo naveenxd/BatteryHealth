@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
@@ -94,27 +95,17 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState = rememberScrollState()) {
+fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     repo.prefsVersion
     repo.uiVersion
     val context = LocalContext.current
     val prefs = repo.prefs
     val s = repo.snapshot
-    val sem = batteryColors
     val systemDark = isSystemInDarkTheme()
     val effectiveDark = when (prefs.themeMode) { 1 -> false; 2 -> true; else -> systemDark }
-    var showHideNotif by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = Spacing.md)
-            .padding(bottom = Spacing.bottomBarClearance)
-            .navigationBarsPadding()
-    ) {
-        PageHeader(title = "Settings", kicker = "On-device · local-first")
-        Spacer(Modifier.height(8.dp))
+    SubScreen(title = "Settings", subtitle = "On-device · local-first", onBack = onBack) {
+        Spacer(Modifier.height(6.dp))
 
         // Redesigned Monitor Status Hero Banner
         val usageOk = remember(repo.uiVersion) { UsageReader.hasAccess(context) }
@@ -262,61 +253,36 @@ fun SettingsScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollSta
             )
         }
 
-        // Inline expandable Alerts (M3 Expressive split-track slider + preset chips)
-        SectionLabel("Alerts")
-        Column(Modifier.fillMaxWidth().staggeredEnter(2), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            ExpandableAlertTile(
-                title = "Charge alert",
-                subtitle = if (prefs.chargeAlert) "Notify at ${prefs.chargeAlertLevel}% while charging" else "Off · tap toggle to pick target",
-                index = 0,
-                count = 2,
-                checked = prefs.chargeAlert,
-                onCheckedChange = { prefs.chargeAlert = it; prefs.setFlag("charge_fired", false); repo.notifyPrefs() },
-                sliderLabel = "Alert level",
-                value = prefs.chargeAlertLevel.coerceIn(50, 100),
-                range = 50..100,
-                presets = listOf(60, 80, 90, 100),
-                format = { "$it%" },
-                onValueChange = { v -> prefs.chargeAlertLevel = v; prefs.setFlag("charge_fired", false); repo.notifyPrefs() },
-                icon = Icons.Rounded.Bolt,
-                iconBg = sem.healthyContainer,
-                iconTint = sem.onHealthyContainer,
-                accentColor = MaterialTheme.colorScheme.primary,
-                onAccentColor = MaterialTheme.colorScheme.onPrimary
-            )
-            ExpandableAlertTile(
-                title = "Temperature alert",
-                subtitle = if (prefs.tempAlert) "Warn at ${prefs.tempAlertC}°C · re-arms −2°C" else "Off · tap toggle to pick limit",
-                index = 1,
-                count = 2,
-                checked = prefs.tempAlert,
-                onCheckedChange = { prefs.tempAlert = it; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
-                sliderLabel = "Heat threshold",
-                value = prefs.tempAlertC.coerceIn(35, 50),
-                range = 35..50,
-                presets = listOf(38, 40, 42, 45),
-                format = { "$it°C" },
-                onValueChange = { v -> prefs.tempAlertC = v; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
-                icon = Icons.Rounded.Thermostat,
-                iconBg = sem.cautionContainer,
-                iconTint = sem.onCautionContainer,
-                accentColor = sem.caution,
-                onAccentColor = if (sem.caution.luminance() > 0.45f) Color(0xFF2E1A00) else Color.White
-            )
-        }
+        // Streamlined sub-page hubs (alerts live exclusively in Charge tab — zero duplicated sliders!)
+        val alertsSummary = buildList {
+            if (prefs.chargeAlert) add("${prefs.chargeAlertLevel}%")
+            if (prefs.tempAlert) add("${prefs.tempAlertC}°C")
+        }.joinToString(" · ").ifBlank { "Off" }
 
-        // Streamlined sub-page hubs (calm, short, zero wall of toggles!)
         SectionLabel("Battery & Monitoring")
-        GroupedContainer(3, modifier = Modifier.staggeredEnter(3)) { i, shape ->
+        GroupedContainer(5, modifier = Modifier.staggeredEnter(2)) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile(
+                    "Charge & heat alerts", shape,
+                    subtitle = "Managed in Charge tab",
+                    value = alertsSummary,
+                    icon = Icons.Rounded.Bolt,
+                    onClick = { open("tab_charging") }
+                )
+                1 -> GroupedActionTile(
+                    "Hardware & chip info", shape,
+                    subtitle = "Fuel gauge, voltage, current & specs",
+                    icon = Icons.Rounded.Memory,
+                    onClick = { open("info") }
+                )
+                2 -> GroupedActionTile(
                     "Calibration & inputs", shape,
                     subtitle = "Capacity, Settings % & charge limit hint",
                     value = s.capacityMah?.let { "${Calc.fmtInt(it)} mAh" },
                     icon = Icons.Rounded.BatteryStd,
                     onClick = { open("settings_calibration") }
                 )
-                1 -> GroupedActionTile(
+                3 -> GroupedActionTile(
                     "Monitoring & overnight", shape,
                     subtitle = "Style, usage access & night detection",
                     value = when (prefs.hideNotif) { 1 -> "Quiet"; 2 -> "Hidden"; else -> "Live" },
@@ -334,7 +300,7 @@ fun SettingsScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollSta
         }
 
         SectionLabel("App")
-        GroupedContainer(4, modifier = Modifier.staggeredEnter(4)) { i, shape ->
+        GroupedContainer(4, modifier = Modifier.staggeredEnter(3)) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile("Home screen widgets", shape, subtitle = "6 Material 3 widgets", icon = Icons.Rounded.Widgets, onClick = { open("settings_widgets") })
                 1 -> GroupedActionTile("About Battery Health", shape, subtitle = "v${AppUpdater.currentVersion(context)} · Updates & developer", icon = Icons.Rounded.Info, iconBg = MaterialTheme.colorScheme.primaryContainer, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, onClick = { open("settings_about") })
@@ -342,22 +308,6 @@ fun SettingsScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollSta
                 else -> GroupedActionTile("Maintenance & reset", shape, subtitle = "Clear data or replay setup", icon = Icons.Rounded.RestartAlt, iconBg = MaterialTheme.colorScheme.surfaceContainerHighest, iconTint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = { open("settings_maintenance") })
             }
         }
-    }
-
-    if (showHideNotif) {
-        ChoiceDialog(
-            title = "Notification style",
-            subtitle = "Applies live — tap options to preview, then press Done.",
-            options = listOf("Live · full metrics & ETA", "Quiet · one minimal line", "Hidden · monitor keeps running"),
-            selectedIndex = prefs.hideNotif.coerceIn(0, 2),
-            onSelect = { idx ->
-                prefs.hideNotif = idx
-                if (prefs.monitor) MonitorJob.refreshMonitor(context)
-                repo.notifyPrefs()
-            },
-            onDismiss = { showHideNotif = false },
-            dismissOnSelect = false
-        )
     }
 }
 
@@ -849,7 +799,7 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             val isInstalling = updateState is UpdateState.Installing
             GroupedActionTile(
                 "Updates",
-                shape = groupedItemShape(0, 3, openBottom = isDownloading || isInstalling),
+                shape = groupedItemShape(0, 4, openBottom = isDownloading || isInstalling),
                 subtitle = updateSubtitle,
                 value = updateValue,
                 valueColor = if (updateState is UpdateState.Available || updateState is UpdateState.Ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -862,14 +812,13 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(groupedItemShape(0, 3, openTop = true))
+                        .clip(groupedItemShape(0, 4, openTop = true))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
                 ) {
-                    if (isDownloading) {
-                        val p = (updateState as? UpdateState.Downloading)?.progress ?: 0f
+                    if (updateState is UpdateState.Downloading) {
                         LinearWavyProgressIndicator(
-                            progress = { p },
+                            progress = { updateState.progress },
                             modifier = Modifier.fillMaxWidth().height(10.dp),
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -886,17 +835,24 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 }
             }
             GroupedActionTile(
+                "What's new",
+                shape = groupedItemShape(1, 4),
+                subtitle = "Changes in v$currentVer & earlier versions",
+                icon = Icons.Rounded.NewReleases,
+                onClick = { open("whats_new") }
+            )
+            GroupedActionTile(
                 "Source code",
-                shape = groupedItemShape(1, 3),
+                shape = groupedItemShape(2, 4),
                 subtitle = "github.com/naveenxd/BatteryHealth",
                 icon = Icons.Rounded.Code,
                 onClick = { Sharing.openUrl(context, "https://github.com/naveenxd/BatteryHealth") }
             )
             GroupedActionTile(
                 "Releases",
-                shape = groupedItemShape(2, 3),
+                shape = groupedItemShape(3, 4),
                 subtitle = "Open GitHub releases page",
-                icon = Icons.Rounded.NewReleases,
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 onClick = { Sharing.openUrl(context, "https://github.com/naveenxd/BatteryHealth/releases") }
             )
         }
