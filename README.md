@@ -4,10 +4,14 @@ A local-first Android battery health and usage monitor built with **Kotlin**, **
 
 ## Features
 
-- **Real Battery Health**: Weighted multi-method health calculation (battery chip `charge_full`/`soh`, saved 100% charge-counter readings, charging session estimates, and full-discharge capacity test) with confidence scoring and outlier exclusion.
-- **Merged Usage & Charging Tab**: AccuBattery-style combined charge and drain timeline graph (`%`, `W`, `°C` modes with interactive touch scrubbing and screen-on strip), wavy live charging indicator, ETA with taper curve, screen-on / awake-off / deep-sleep split, and history drill-downs.
+- **Real Battery Health**: Weighted multi-method health calculation (battery chip `charge_full`/`soh`, saved 100% charge-counter readings, charging session estimates, and full-discharge capacity test) with confidence scoring, outlier exclusion, and a liquid-wave hero cell.
+- **AccuBattery-Style 4-Tab Layout**: Dedicated **`Health`**, **`Charge`**, **`Drain`**, and **`History`** tabs with `Settings` (gear icon) and `Hardware & Chip Info` neatly tucked into sub-screens with a multi-step back stack.
+- **Charge Tab**: Live charging speed & ETA with wavy progress indicator, live/last charge curve (`W`, `%`, `°C`), cell configuration, and charge/temperature alerts.
+- **Drain Tab**: Screen-on / awake-off / deep-sleep split, live `Time left` & `Avg current`, split drain rates, `24h` / `Since unplug` interactive timeline graph (`%`, `W`, `°C` with scrubbing and gap markers), and links to Top Battery Use, Overnight Drain, and Screen-On From 100%.
+- **Unified History Tab**: Weekly summary strip, **`All | Charges | Drains | Nights`** filters, day-grouped feed (`Today` / `Yesterday` / date), monthly charging totals, 7-night drain chart, and benchmarks (Discharge Capacity Test & Battery Life Test).
 - **Battery Care Score & Wear Estimate**: 14-day charging habit score plus cycle-based or regression-based wear projection to 80%.
-- **Overnight Drain & Benchmarks**: Doze-safe overnight drain detection with morning summary, manual overnight test, full-discharge capacity test, and standardized screen-on life test.
+- **Overnight Drain**: Doze-safe sleep drain detection with morning summary and manual standby test.
+- **In-App Updates & Changelog**: Checks GitHub Releases on every app open with ETag caching, sends a one-time notification for new versions, installs via Android `PackageInstaller`, shows a post-update **What's new** sheet, and provides a full **Changelog** screen in **Settings → Changelog**.
 - **Live Monitor Notification**: Dynamic numeric status-bar `%` icon, level-accented badge, live charging metrics (`W`, `Full In` ETA, `°C`), and on-battery screen-on/drain readout with Live, Quiet, and Hidden modes.
 - **Home Screen Widgets**: 6 solid Material 3 widgets with Android 12+ dynamic wallpaper colors.
 - **Advanced Mode (Optional)**: Per-app battery use and wakelocks via one-time ADB permission or local `dumpsys batterystats --checkin` file import.
