@@ -6,24 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.4.1] - 2026-12-28
+
+### Changed
+- **Cleaner What's new page**: flattened nested cards into one calm card per version with simple section headers and short readable notes.
+- **Settings cleanup**: removed the extra Charge & heat alerts link since alerts live in Charge.
+
+### Added
+- **Update notifications**: notifies you once when a new release is out; tap to open the update sheet.
+- **Check on every open**: removed the 6-hour wait between automatic update checks.
+
+### Fixed
+- **Collapse current version**: tapping the open version card now minimizes it even when no other card is open.
+
 ## [v1.4.0] - 2026-12-28
 
 ### Changed
-- **AccuBattery-style 4-tab navigation**: replaced `Health | Usage | Info | Settings` with **`Health | Charge | Drain | History`** so every feature has one obvious home instead of crowding everything into `Usage`.
-- **Dedicated `Charge` tab**: live charging hero, `Phone ETA` & cell config, live/last charge curve (`W / % / °C`), single home for **Charge & Temperature alerts**, and direct link to `History → Charges`.
-- **Dedicated `Drain` tab**: screen-on / awake-off / deep-sleep split hero, live `Time left` & `Avg current`, split screen-on / screen-off drain rates (or `Combined drain` until split rates are ready), `24h / Since unplug` timeline graph, and `Breakdown` links (`Top battery use`, `Overnight drain`, `Screen-on from 100%`).
-- **Unified `History` tab**: one home for all past logs with **`All | Charges | Drains | Nights`** filters, day grouping (`Today` / `Yesterday` / date), monthly charging summary in `Charges`, 7-night drain bar chart in `Nights`, pagination (`Show all`), and **`Benchmarks & Tests`** (`Discharge Capacity Test`, `Battery Life Test`).
-- **Streamlined `Health` tab**: kept the Style 4 liquid-wave hero, Care score, Temperature, and Health trend sparkline while removing duplicated `Overnight drain` and redundant `Info` top-bar icon.
-- **`Settings` & `Hardware & Chip Info` as sub-screens**: accessible via the top-right Settings button on every tab with a single quiet summary link row to `Charge & heat alerts` (no duplicate sliders) and `Hardware & chip info` inside `Settings`.
-- **Upgraded update bottom sheet**: replaced the plain dotted changelog box with the same sectioned cards, bold lead-in titles, and semantic icon headers as the `What's new` page.
+- **4-tab layout**: replaced `Health | Usage | Info | Settings` with `Health | Charge | Drain | History`.
+- **Charge tab**: live charging speed, ETA, charge curve, cell config, and alerts in one place.
+- **Drain tab**: screen-on split, time left, live rates, timeline graph, and breakdown links.
+- **History tab**: all charges, discharges, nights, monthly totals, and tests with simple filters.
+- **Streamlined Health tab**: removed duplicate overnight row and extra top-bar icon.
+- **Settings & Hardware Info**: moved behind the top-right Settings button.
 
 ### Added
-- **Sectioned `What's new` changelog page**: open anytime from **Settings → About → What's new** (or **Full changelog** in the update sheet) with a collapsible card per version, release dates, `Current` / `New` badges, semantic section headers (`Added`, `Changed`, `Fixed`), and each change on its own grouped row card — backed automatically by bundled `CHANGELOG.md` plus live GitHub release checks.
-- **Multi-step route back stack**: pressing Back from nested screens (e.g. `Settings → About` or `Settings → Hardware & chip info`) now returns to the previous screen instead of jumping straight back to the tab.
+- **What's new page**: view release notes anytime from Settings → About.
+- **Proper back stack**: going back from nested screens returns to the previous page.
 
 ### Fixed
-- **Year-boundary day grouping**: `Today` / `Yesterday` labels in `History` and `Charge History` now compare calendar midnights safely across year rollovers (e.g. `Dec 31` → `Jan 1`).
-- **Compose Lint & dead code cleanup**: fixed `StableSwapText` `UnusedContentLambdaTargetStateParameter` error, moved floating nav-pill `offset` to the lambda overload to avoid per-frame recomposition, removed dead `showHideNotif` dialog from `SettingsScreen`, and fixed an unnecessary cast warning in `AboutScreen`.
+- **Today / Yesterday labels**: stay accurate across New Year's Day.
+- **Cleanup & lint fixes**: removed dead dialogs and fixed compose warnings.
 
 ## [v1.3.2] - 2026-12-27
 
