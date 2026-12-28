@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,6 +92,7 @@ object AppUpdater {
 
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
     var showSheet by mutableStateOf(false)
+    var showWhatsNewSheet by mutableStateOf(false)
     var pendingForceSheet by mutableStateOf(false)
     var lastCheckedInfo: ReleaseInfo? = null
         private set
@@ -244,10 +248,11 @@ object AppUpdater {
                         readTotal += n
                         if (total > 0L) {
                             val now = System.currentTimeMillis()
-                            if (now - lastReport >= 80L || readTotal >= total) {
+                            if (now - lastReport >= 40L || readTotal >= total) {
                                 lastReport = now
+                                val frac = (readTotal.toFloat() / total).coerceIn(0f, 1f)
                                 withContext(Dispatchers.Main) {
-                                    onProgress((readTotal.toFloat() / total).coerceIn(0f, 1f))
+                                    onProgress(frac)
                                 }
                             }
                         }
@@ -473,6 +478,17 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     }
 }
 
+/** Smoothly interpolates download progress updates so wavy progress bars glide instead of jumping. */
+@Composable
+fun smoothDownloadProgress(target: Float): Float {
+    val animated by animateFloatAsState(
+        targetValue = target.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180, easing = LinearOutSlowInEasing),
+        label = "smooth-dl-progress"
+    )
+    return animated
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
@@ -590,11 +606,15 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                 ChangelogSectionsView(sections = parsedSections)
             }
 
-            // Progress / error status area
+            // Smooth animated progress / error status area
+            val smoothProgress = smoothDownloadProgress(
+                target = if (st is UpdateState.Downloading) st.progress else 0f
+            )
+            val displayPct = (smoothProgress * 100f).roundToInt().coerceIn(0, 100)
             AnimatedVisibility(visible = st is UpdateState.Downloading || st is UpdateState.Installing) {
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     val text = when (st) {
-                        is UpdateState.Downloading -> "Downloading update · ${(st.progress * 100).roundToInt()}%"
+                        is UpdateState.Downloading -> "Downloading update · $displayPct%"
                         is UpdateState.Installing -> "Installing update…"
                         else -> ""
                     }
@@ -606,7 +626,7 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                     Spacer(Modifier.height(8.dp))
                     if (st is UpdateState.Downloading) {
                         LinearWavyProgressIndicator(
-                            progress = { st.progress },
+                            progress = { smoothProgress },
                             modifier = Modifier.fillMaxWidth().height(10.dp),
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -646,7 +666,7 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                     }
                 )
                 val primaryLabel = when (st) {
-                    is UpdateState.Downloading -> "${(st.progress * 100).roundToInt()}%"
+                    is UpdateState.Downloading -> "$displayPct%"
                     is UpdateState.Installing -> "Installing…"
                     is UpdateState.Ready -> "Install now"
                     is UpdateState.Error -> "Retry"
