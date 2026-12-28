@@ -21,21 +21,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,15 +80,13 @@ internal fun dayGroupLabel(ts: Long): String {
  * Unified AccuBattery-style History tab:
  * ONE clear home for all saved charges, discharges, overnight logs, monthly totals, and benchmark tests.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     repo: AppRepo,
     filter: Int,
     onFilter: (Int) -> Unit,
     open: (String) -> Unit,
-    scrollState: ScrollState = rememberScrollState(),
-    topAppBarState: TopAppBarState = rememberTopAppBarState()
+    scrollState: ScrollState = rememberScrollState()
 ) {
     repo.uiVersion
     repo.prefsVersion
@@ -114,19 +113,26 @@ fun HistoryScreen(
         list.sortedByDescending { it.sortTs }
     }
 
-    ExpressiveTabPage(
-        title = "History",
-        scrollState = scrollState,
-        topAppBarState = topAppBarState,
-        kicker = when {
-            totalCount == 0 -> "No logs yet"
-            else -> "$totalCount saved"
-        },
-        actions = {
-            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-        }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.bottomBarClearance)
+            .navigationBarsPadding()
     ) {
-        Spacer(Modifier.height(6.dp))
+        PageHeader(
+            title = "History",
+            kicker = when {
+                totalCount == 0 -> "No logs yet"
+                else -> "$totalCount saved"
+            },
+            action = {
+                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+            }
+        )
+
+        Spacer(Modifier.height(8.dp))
 
         ExpressiveSegmentedTabs(
             options = listOf("All", "Charges", "Drains", "Nights"),
@@ -434,54 +440,91 @@ private fun WeeklySummaryStrip(
     chargeCount: Int
 ) {
     val sem = batteryColors
-    AppCard(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+    val nightColor = when {
+        avgNightRate == null -> MaterialTheme.colorScheme.onSurface
+        avgNightRate <= 0.8 -> sem.healthy
+        avgNightRate <= 1.5 -> sem.caution
+        else -> sem.critical
+    }
+    SectionLabel("This week")
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text(
-            "THIS WEEK",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold
+        WeeklyPillTile(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+            icon = Icons.Rounded.Timer,
+            iconTint = MaterialTheme.colorScheme.primary,
+            iconBg = MaterialTheme.colorScheme.primaryContainer,
+            value = avgScreenOnMs?.let { Calc.fmtDurationCompact(it) } ?: "—",
+            valueColor = MaterialTheme.colorScheme.onSurface,
+            label = "Avg SOT"
         )
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    avgScreenOnMs?.let { Calc.fmtDurationCompact(it) } ?: "—",
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                Text("Avg screen on", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    avgNightRate?.let { "−${Calc.fmtNumber(it)}%/h" } ?: "—",
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = when {
-                        avgNightRate == null -> MaterialTheme.colorScheme.onSurface
-                        avgNightRate <= 0.8 -> sem.healthy
-                        avgNightRate <= 1.5 -> sem.caution
-                        else -> sem.critical
-                    },
-                    maxLines = 1
-                )
-                Text("Night drain", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    chargeCount.toString(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = sem.charging,
-                    maxLines = 1
-                )
-                Text(if (chargeCount == 1) "Charge" else "Charges", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
+        WeeklyPillTile(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+            icon = Icons.Rounded.Bedtime,
+            iconTint = nightColor,
+            iconBg = nightColor.copy(alpha = 0.14f),
+            value = avgNightRate?.let { "−${Calc.fmtNumber(it)}%" } ?: "—",
+            valueColor = nightColor,
+            label = "Night /h"
+        )
+        WeeklyPillTile(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 20.dp, bottomEnd = 20.dp),
+            icon = Icons.Rounded.Bolt,
+            iconTint = sem.charging,
+            iconBg = sem.healthyContainer,
+            value = chargeCount.toString(),
+            valueColor = sem.charging,
+            label = if (chargeCount == 1) "Charge" else "Charges"
+        )
+    }
+}
+
+@Composable
+private fun WeeklyPillTile(
+    modifier: Modifier,
+    shape: androidx.compose.ui.graphics.Shape,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: androidx.compose.ui.graphics.Color,
+    iconBg: androidx.compose.ui.graphics.Color,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    label: String
+) {
+    Column(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(iconBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
