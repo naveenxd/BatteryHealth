@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -72,7 +73,6 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
     val care = repo.care
     val heat = Calc.heatInfo(s.tempC, repo.thermalStatus)
     val wear = repo.wear
-    val latestNight = repo.nights.maxByOrNull { it.end }
     val avgLifeHrs = remember(repo.sessions) { Calc.avgBatteryLifeHours(repo.sessions) }
     val fullChargeMs = remember(repo.sessions) { Calc.typicalFullChargeMs(repo.sessions) }
 
@@ -95,7 +95,6 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
             liveColor = if (s.charging) sem.charging else sem.healthy,
             action = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TonalIconButton(Icons.Rounded.Info, "How it's measured", onClick = { open("how") })
                     TonalIconButton(
                         Icons.Rounded.Share,
                         "Share battery health",
@@ -103,6 +102,7 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
+                    TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
                 }
             }
         )
@@ -296,7 +296,7 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
                         sub = "Avg from recent gaps",
                         accentColor = sem.discharging,
                         modifier = Modifier.weight(1f),
-                        onClick = { open("tab_usage") }
+                        onClick = { open("tab_discharging") }
                     )
                 }
                 if (fullChargeMs != null) {
@@ -385,11 +385,13 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
             }
         }
 
-        // Grouped Expressive Insights
-        SectionLabel("Insights")
-        GroupedContainer(itemCount = 4, modifier = Modifier.staggeredEnter(3)) { idx, shape ->
-            when (idx) {
-                0 -> GroupedActionTile(
+        // Calm Details section (Overnight lives in Drain & History — zero duplication!)
+        val showHistoryRow = readings.size < 2
+        val detailCount = if (showHistoryRow) 3 else 2
+        SectionLabel("Details")
+        GroupedContainer(detailCount, modifier = Modifier.staggeredEnter(3)) { idx, shape ->
+            when {
+                idx == 0 -> GroupedActionTile(
                     title = "Wear estimate",
                     subtitle = when {
                         wear.cycleBased -> "${Calc.fmtNumber(wear.lostPer100 ?: 0.0, 2)}% lost per 100 cycles"
@@ -406,22 +408,13 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
                     sharedKey = "tile_wear",
                     onClick = { open("wear") }
                 )
-                1 -> GroupedActionTile(
-                    title = "Overnight drain",
-                    subtitle = if (latestNight != null) "${Calc.fmtDurationCompact(latestNight.end - latestNight.start)} · ${Calc.fmtNumber(latestNight.deepSleepPct, 0)}% deep sleep" else "Always on · logs sleep nights",
-                    value = latestNight?.let { "−${Calc.fmtNumber(it.rate)}%/h" } ?: "—",
-                    icon = Icons.Rounded.Bedtime,
-                    shape = shape,
-                    sharedKey = "tile_overnight",
-                    onClick = { open("overnight") }
-                )
-                2 -> GroupedActionTile(
+                showHistoryRow && idx == 1 -> GroupedActionTile(
                     title = "Health history",
                     subtitle = "${repo.readings.size} saved full-charge readings",
                     value = repo.readings.lastOrNull()?.let { "${Calc.fmtInt(it.mah)} mAh" },
                     icon = Icons.Rounded.AutoGraph,
                     shape = shape,
-                    sharedKey = if (readings.size < 2) "tile_history" else null,
+                    sharedKey = "tile_history",
                     onClick = { open("history") }
                 )
                 else -> GroupedActionTile(
