@@ -1,9 +1,35 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+abstract class CopyChangelogAssetTask : DefaultTask() {
+    @get:InputFile
+    abstract val changelogFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        changelogFile.get().asFile.copyTo(out.resolve("changelog.md"), overwrite = true)
+    }
+}
+
+val copyChangelogAsset = tasks.register<CopyChangelogAssetTask>("copyChangelogAsset") {
+    changelogFile.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+    outputDir.set(layout.buildDirectory.dir("generated/changelogAsset"))
 }
 
 val keystoreProps = Properties().apply {
@@ -70,6 +96,15 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            copyChangelogAsset,
+            CopyChangelogAssetTask::outputDir
+        )
     }
 }
 
