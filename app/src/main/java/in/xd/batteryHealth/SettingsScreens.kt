@@ -767,7 +767,12 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             UpdateState.Checking -> "Checking GitHub…"
             is UpdateState.UpToDate -> "You're up to date (v${st.currentVersion})"
             is UpdateState.Available -> "${st.info.tag} available · tap to view changelog"
-            is UpdateState.Downloading -> "Downloading ${st.info.tag} · ${(st.progress * 100).roundToInt()}%"
+            is UpdateState.Downloading -> {
+                val bytes = if (st.totalBytes > 0L) {
+                    " · ${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}"
+                } else ""
+                "Downloading ${st.info.tag} · ${(st.progress * 100).roundToInt()}%$bytes"
+            }
             is UpdateState.Ready -> "Ready to install ${st.info.tag} · tap to install"
             is UpdateState.Installing -> "Installing ${st.info.tag}…"
             is UpdateState.Error -> "${st.message} · tap to retry"
