@@ -436,11 +436,11 @@ fun BatteryHealthCell(
             // 80% benchmark dashed line across chamber (clear on both filled & empty areas)
             val y80 = innerTop + innerH * 0.20f
             val lineColor = if (!charging && animFrac >= 0.80f && healthPct != null) {
-                containerColor.copy(alpha = 0.50f)
+                containerColor.copy(alpha = 0.62f)
             } else if (charging && animFrac >= 0.80f) {
-                containerColor.copy(alpha = 0.55f)
+                containerColor.copy(alpha = 0.66f)
             } else {
-                accentColor.copy(alpha = 0.46f)
+                accentColor.copy(alpha = 0.56f)
             }
             drawLine(
                 color = lineColor,
@@ -451,6 +451,26 @@ fun BatteryHealthCell(
                 pathEffect = dash
             )
         }
+
+        // Subtle micro-label clarifying the fixed 80% healthy benchmark line
+        val benchLabelColor = if (animFrac >= 0.88f && (charging || healthPct != null)) {
+            containerColor.copy(alpha = 0.78f)
+        } else {
+            accentColor.copy(alpha = 0.72f)
+        }
+        Text(
+            text = "80%",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 9.sp,
+                letterSpacing = 0.2.sp
+            ),
+            color = benchLabelColor,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 24.dp, end = 12.dp)
+        )
 
         if (charging) {
             Box(Modifier.padding(top = 10.dp), contentAlignment = Alignment.Center) {
