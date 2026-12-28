@@ -34,8 +34,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -102,7 +102,7 @@ fun HealthScreen(repo: AppRepo, open: (String) -> Unit, scrollState: ScrollState
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
+                    TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
                 }
             }
         )
