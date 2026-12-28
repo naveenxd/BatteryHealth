@@ -31,8 +31,11 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,13 +79,15 @@ internal fun dayGroupLabel(ts: Long): String {
  * Unified AccuBattery-style History tab:
  * ONE clear home for all saved charges, discharges, overnight logs, monthly totals, and benchmark tests.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     repo: AppRepo,
     filter: Int,
     onFilter: (Int) -> Unit,
     open: (String) -> Unit,
-    scrollState: ScrollState = rememberScrollState()
+    scrollState: ScrollState = rememberScrollState(),
+    topAppBarState: TopAppBarState = rememberTopAppBarState()
 ) {
     repo.uiVersion
     repo.prefsVersion
@@ -109,26 +114,19 @@ fun HistoryScreen(
         list.sortedByDescending { it.sortTs }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = Spacing.md)
-            .padding(bottom = Spacing.bottomBarClearance)
-            .navigationBarsPadding()
+    ExpressiveTabPage(
+        title = "History",
+        scrollState = scrollState,
+        topAppBarState = topAppBarState,
+        kicker = when {
+            totalCount == 0 -> "No logs yet"
+            else -> "$totalCount saved"
+        },
+        actions = {
+            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+        }
     ) {
-        PageHeader(
-            title = "History",
-            kicker = when {
-                totalCount == 0 -> "No logs yet"
-                else -> "$totalCount saved"
-            },
-            action = {
-                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-            }
-        )
-
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         ExpressiveSegmentedTabs(
             options = listOf("All", "Charges", "Drains", "Nights"),
