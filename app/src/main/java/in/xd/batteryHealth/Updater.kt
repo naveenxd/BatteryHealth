@@ -39,8 +39,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,8 @@ data class ReleaseInfo(
     val assetName: String,
     val downloadUrl: String,
     val sizeBytes: Long,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val publishedDate: String = ""
 )
 
 sealed class UpdateState {
@@ -155,7 +157,51 @@ object AppUpdater {
         }
     }
 
+    private fun parseReleaseJson(context: Context, body: String): UpdateState {
+        val json = JSONObject(body)
+        val tag = json.optString("tag_name").trim()
+        if (tag.isBlank()) return UpdateState.Error("Release tag missing.")
+        val local = currentVersion(context)
+        if (!isNewer(local, tag)) {
+            return UpdateState.UpToDate(local)
+        }
+        val assets = json.optJSONArray("assets")
+        var chosenName = ""
+        var chosenUrl = ""
+        var chosenSize = 0L
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name")
+                val url = asset.optString("browser_download_url")
+                if (!name.endsWith(".apk", ignoreCase = true) || url.isBlank()) continue
+                if (chosenUrl.isBlank() || name.contains("arm64", ignoreCase = true)) {
+                    chosenName = name
+                    chosenUrl = url
+                    chosenSize = asset.optLong("size", 0L)
+                    if (name.contains("arm64", ignoreCase = true)) break
+                }
+            }
+        }
+        if (chosenUrl.isBlank()) {
+            return UpdateState.Error("Release $tag has no APK attached yet.")
+        }
+        val info = ReleaseInfo(
+            tag = tag,
+            name = json.optString("name").ifBlank { tag },
+            notes = json.optString("body").trim(),
+            assetName = chosenName.replace(Regex("[^A-Za-z0-9._-]"), "_"),
+            downloadUrl = chosenUrl,
+            sizeBytes = chosenSize,
+            htmlUrl = json.optString("html_url").ifBlank { "https://github.com/naveenxd/BatteryHealth/releases" },
+            publishedDate = json.optString("published_at").take(10)
+        )
+        lastCheckedInfo = info
+        return UpdateState.Available(info)
+    }
+
     suspend fun checkForUpdate(context: Context): UpdateState = withContext(Dispatchers.IO) {
+        val prefs = AppRepo.get(context).prefs
         runCatching {
             val conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -163,53 +209,27 @@ object AppUpdater {
                 readTimeout = 12_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "BatteryHealth/${currentVersion(context)}")
+                if (prefs.updateEtag.isNotBlank() && prefs.updateCachedJson.isNotBlank()) {
+                    setRequestProperty("If-None-Match", prefs.updateEtag)
+                }
             }
             val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_MODIFIED && prefs.updateCachedJson.isNotBlank()) {
+                conn.disconnect()
+                return@withContext parseReleaseJson(context, prefs.updateCachedJson)
+            }
             if (code !in 200..299) {
                 conn.disconnect()
                 return@withContext UpdateState.Error(if (code == 404) "No releases published yet." else "GitHub returned HTTP $code.")
             }
+            val etag = conn.getHeaderField("ETag")?.trim().orEmpty()
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name").trim()
-            if (tag.isBlank()) return@withContext UpdateState.Error("Release tag missing.")
-            val local = currentVersion(context)
-            if (!isNewer(local, tag)) {
-                return@withContext UpdateState.UpToDate(local)
+            if (etag.isNotBlank()) {
+                prefs.updateEtag = etag
+                prefs.updateCachedJson = body
             }
-            val assets = json.optJSONArray("assets")
-            var chosenName = ""
-            var chosenUrl = ""
-            var chosenSize = 0L
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name")
-                    val url = asset.optString("browser_download_url")
-                    if (!name.endsWith(".apk", ignoreCase = true) || url.isBlank()) continue
-                    if (chosenUrl.isBlank() || name.contains("arm64", ignoreCase = true)) {
-                        chosenName = name
-                        chosenUrl = url
-                        chosenSize = asset.optLong("size", 0L)
-                        if (name.contains("arm64", ignoreCase = true)) break
-                    }
-                }
-            }
-            if (chosenUrl.isBlank()) {
-                return@withContext UpdateState.Error("Release $tag has no APK attached yet.")
-            }
-            val info = ReleaseInfo(
-                tag = tag,
-                name = json.optString("name").ifBlank { tag },
-                notes = json.optString("body").trim(),
-                assetName = chosenName.replace(Regex("[^A-Za-z0-9._-]"), "_"),
-                downloadUrl = chosenUrl,
-                sizeBytes = chosenSize,
-                htmlUrl = json.optString("html_url").ifBlank { "https://github.com/naveenxd/BatteryHealth/releases" }
-            )
-            lastCheckedInfo = info
-            UpdateState.Available(info)
+            parseReleaseJson(context, body)
         }.getOrElse { err ->
             UpdateState.Error(err.localizedMessage ?: "Couldn't reach GitHub.")
         }
@@ -505,15 +525,17 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val localVer = remember { AppUpdater.currentVersion(context) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val isBusy = st is UpdateState.Downloading || st is UpdateState.Installing
+    val releaseDateText = remember(info.publishedDate) { ChangelogParser.formatReleaseDate(info.publishedDate) }
+    val sizeText = remember(info.sizeBytes) { AppUpdater.formatBytes(info.sizeBytes) }
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (!isBusy) {
-                repo.prefs.dismissedUpdateTag = info.tag
-                AppUpdater.showSheet = false
-            }
+            if (!isBusy) AppUpdater.showSheet = false
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -523,14 +545,14 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ExpressiveShapeBadge(
                     shape = PolarShape.Cookie,
                     bgColor = MaterialTheme.colorScheme.primaryContainer,
                     fgColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    size = 52.dp,
+                    size = 48.dp,
                     icon = Icons.Rounded.SystemUpdate,
                     iconFraction = 0.48f
                 )
@@ -538,34 +560,46 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Update available",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            "v$localVer",
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            info.tag,
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        val sizeText = AppUpdater.formatBytes(info.sizeBytes)
-                        if (sizeText.isNotEmpty()) {
-                            Pill(
-                                text = sizeText,
-                                container = MaterialTheme.colorScheme.secondaryContainer,
-                                content = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
+                    val meta = listOfNotNull(releaseDateText, sizeText.takeIf { it.isNotEmpty() }).joinToString(" · ")
+                    Text(
+                        meta.ifBlank { "Ready to download" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .clip(PillShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "v$localVer",
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                )
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    info.tag,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
             Spacer(Modifier.height(16.dp))
@@ -660,10 +694,7 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                     text = "Later",
                     enabled = !isBusy,
                     modifier = Modifier.weight(1f),
-                    onClick = {
-                        repo.prefs.dismissedUpdateTag = info.tag
-                        AppUpdater.showSheet = false
-                    }
+                    onClick = { AppUpdater.showSheet = false }
                 )
                 val primaryLabel = when (st) {
                     is UpdateState.Downloading -> "$displayPct%"
@@ -682,13 +713,25 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                     }
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Uses Android direct self-update after the first install from this app.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
+            if (!isBusy) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Direct self-update",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    SmallTextButton("Skip this version", onClick = {
+                        repo.prefs.dismissedUpdateTag = info.tag
+                        AppUpdater.showSheet = false
+                    })
+                }
+            }
         }
     }
 }
