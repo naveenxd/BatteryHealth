@@ -53,7 +53,6 @@ import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,8 +61,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -96,13 +93,11 @@ import kotlin.math.roundToInt
  * Dedicated Charging tab (AccuBattery-style):
  * Live charging hero, live/last charge curve, cell config, alerts (single home!), and link to History.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChargeScreen(
     repo: AppRepo,
     open: (String) -> Unit,
-    scrollState: ScrollState = rememberScrollState(),
-    topAppBarState: TopAppBarState = rememberTopAppBarState()
+    scrollState: ScrollState = rememberScrollState()
 ) {
     repo.uiVersion
     repo.prefsVersion
@@ -118,23 +113,30 @@ fun ChargeScreen(
     }
     var editCells by remember { mutableStateOf(false) }
 
-    ExpressiveTabPage(
-        title = "Charging",
-        scrollState = scrollState,
-        topAppBarState = topAppBarState,
-        kicker = when {
-            fullNow -> "Full · ${s.plugLabel}"
-            chargingNow -> "Live · ${s.plugLabel}"
-            s.plugged -> "Connected · ${s.statusLabel}"
-            else -> "Unplugged · ${s.level ?: "—"}%"
-        },
-        liveDot = chargingNow,
-        liveColor = sem.charging,
-        actions = {
-            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-        }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.bottomBarClearance)
+            .navigationBarsPadding()
     ) {
-        Spacer(Modifier.height(6.dp))
+        PageHeader(
+            title = "Charging",
+            kicker = when {
+                fullNow -> "Full · ${s.plugLabel}"
+                chargingNow -> "Live · ${s.plugLabel}"
+                s.plugged -> "Connected · ${s.statusLabel}"
+                else -> "Unplugged · ${s.level ?: "—"}%"
+            },
+            liveDot = chargingNow,
+            liveColor = sem.charging,
+            action = {
+                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+            }
+        )
+
+        Spacer(Modifier.height(10.dp))
 
         LiveChargingHero(repo = repo)
 
@@ -260,13 +262,11 @@ fun ChargeScreen(
  * Screen-on / awake-off / deep-sleep split hero, live drain rates & Time left,
  * interactive 24h / Since unplug timeline graph, and clean breakdown links.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DrainScreen(
     repo: AppRepo,
     open: (String) -> Unit,
-    scrollState: ScrollState = rememberScrollState(),
-    topAppBarState: TopAppBarState = rememberTopAppBarState()
+    scrollState: ScrollState = rememberScrollState()
 ) {
     repo.uiVersion
     repo.prefsVersion
@@ -302,22 +302,29 @@ fun DrainScreen(
     val latestNight = repo.nights.maxByOrNull { it.end }
     val stats = repo.advancedStats
 
-    ExpressiveTabPage(
-        title = "Discharging",
-        scrollState = scrollState,
-        topAppBarState = topAppBarState,
-        kicker = when {
-            s.plugged -> "Plugged in · last discharge"
-            rec != null -> "On battery · ${Calc.fmtDurationCompact(totalMs)}"
-            else -> "On battery · ${s.level ?: "—"}%"
-        },
-        liveDot = !s.plugged && prefs.monitor,
-        liveColor = sem.discharging,
-        actions = {
-            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-        }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.bottomBarClearance)
+            .navigationBarsPadding()
     ) {
-        Spacer(Modifier.height(6.dp))
+        PageHeader(
+            title = "Discharging",
+            kicker = when {
+                s.plugged -> "Plugged in · last discharge"
+                rec != null -> "On battery · ${Calc.fmtDurationCompact(totalMs)}"
+                else -> "On battery · ${s.level ?: "—"}%"
+            },
+            liveDot = !s.plugged && prefs.monitor,
+            liveColor = sem.discharging,
+            action = {
+                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+            }
+        )
+
+        Spacer(Modifier.height(10.dp))
 
         LiveDischargingHero(
             rec = rec,

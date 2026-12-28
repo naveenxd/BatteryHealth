@@ -865,69 +865,6 @@ fun RoundIcon(@androidx.annotation.DrawableRes icon: Int, tint: Color = Material
     }
 }
 
-/** Smooth collapsing LargeFlexibleTopAppBar container for top-level tabs. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ExpressiveTabPage(
-    title: String,
-    scrollState: androidx.compose.foundation.ScrollState,
-    topAppBarState: TopAppBarState = rememberTopAppBarState(),
-    kicker: String? = null,
-    liveDot: Boolean = false,
-    liveColor: Color = batteryColors.healthy,
-    actions: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(state = topAppBarState)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-    ) {
-        LargeFlexibleTopAppBar(
-            title = {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
-            subtitle = if (kicker != null) {
-                {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (liveDot) {
-                            PulseDot(color = liveColor, active = true, size = 6.dp)
-                            Spacer(Modifier.width(5.dp))
-                        }
-                        Text(
-                            kicker,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            } else null,
-            actions = {
-                if (actions != null) {
-                    Box(Modifier.padding(end = 8.dp)) { actions() }
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
-            scrollBehavior = scrollBehavior
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scrollState)
-                .padding(horizontal = Spacing.md)
-                .padding(bottom = Spacing.bottomBarClearance)
-                .navigationBarsPadding(),
-            content = content
-        )
-    }
-}
-
 /** Smooth collapsing LargeFlexibleTopAppBar sub-screen with predictive back handling. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

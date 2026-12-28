@@ -39,15 +39,12 @@ import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,13 +63,11 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HealthScreen(
     repo: AppRepo,
     open: (String) -> Unit,
-    scrollState: ScrollState = rememberScrollState(),
-    topAppBarState: TopAppBarState = rememberTopAppBarState()
+    scrollState: ScrollState = rememberScrollState()
 ) {
     repo.uiVersion
     val s = repo.snapshot
@@ -85,31 +80,38 @@ fun HealthScreen(
     val avgLifeHrs = remember(repo.sessions) { Calc.avgBatteryLifeHours(repo.sessions) }
     val fullChargeMs = remember(repo.sessions) { Calc.typicalFullChargeMs(repo.sessions) }
 
-    ExpressiveTabPage(
-        title = "Battery Health",
-        scrollState = scrollState,
-        topAppBarState = topAppBarState,
-        kicker = when {
-            s.full -> "Full · ${s.level ?: 100}%"
-            s.charging -> "Charging · ${s.level ?: 0}%"
-            else -> "Live · ${s.level ?: 0}% ${s.statusLabel}"
-        },
-        liveDot = s.charging || prefs.monitor,
-        liveColor = if (s.charging) sem.charging else sem.healthy,
-        actions = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TonalIconButton(
-                    Icons.Rounded.Share,
-                    "Share battery health",
-                    onClick = { open("share") },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-            }
-        }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.bottomBarClearance)
+            .navigationBarsPadding()
     ) {
-        Spacer(Modifier.height(6.dp))
+        PageHeader(
+            title = "Battery Health",
+            kicker = when {
+                s.full -> "Full · ${s.level ?: 100}%"
+                s.charging -> "Charging · ${s.level ?: 0}%"
+                else -> "Live · ${s.level ?: 0}% ${s.statusLabel}"
+            },
+            liveDot = s.charging || prefs.monitor,
+            liveColor = if (s.charging) sem.charging else sem.healthy,
+            action = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TonalIconButton(
+                        Icons.Rounded.Share,
+                        "Share battery health",
+                        onClick = { open("share") },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                }
+            }
+        )
+
+        Spacer(Modifier.height(10.dp))
 
         // Style 4 Liquid Meniscus Hero (calm flat Health % on battery; live dual-wave + bubbles when charging)
         val isChargingLive = s.charging && !s.full
