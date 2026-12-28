@@ -154,6 +154,27 @@ fun HistoryScreen(
             Column(Modifier.fillMaxWidth()) {
                 when (mode) {
                     0 -> {
+                        val weekCutoff = remember(repo.uiVersion) { System.currentTimeMillis() - 7L * 86_400_000L }
+                        val weekCharges = remember(repo.sessions, weekCutoff) { repo.sessions.count { it.end >= weekCutoff } }
+                        val weekDrains = remember(repo.discharges, weekCutoff) {
+                            repo.discharges.filter { it.end >= weekCutoff && it.end > it.start && it.screenOnMs > 0L }
+                        }
+                        val weekAvgSotMs = remember(weekDrains) {
+                            if (weekDrains.isEmpty()) null else weekDrains.map { it.screenOnMs }.average().toLong()
+                        }
+                        val weekNights = remember(repo.nights, weekCutoff) { repo.nights.filter { it.end >= weekCutoff } }
+                        val weekAvgNight = remember(weekNights) {
+                            if (weekNights.isEmpty()) null else weekNights.map { it.rate }.average()
+                        }
+                        if (weekCharges > 0 || weekAvgSotMs != null || weekAvgNight != null) {
+                            WeeklySummaryStrip(
+                                avgScreenOnMs = weekAvgSotMs,
+                                avgNightRate = weekAvgNight,
+                                chargeCount = weekCharges
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
+
                         val visible = if (showAllEntries) allEntries else allEntries.take(25)
                         if (visible.isEmpty()) {
                             EmptyHistoryCard(
@@ -403,6 +424,64 @@ fun HistoryScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklySummaryStrip(
+    avgScreenOnMs: Long?,
+    avgNightRate: Double?,
+    chargeCount: Int
+) {
+    val sem = batteryColors
+    AppCard(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Text(
+            "THIS WEEK",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    avgScreenOnMs?.let { Calc.fmtDurationCompact(it) } ?: "—",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Text("Avg screen on", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    avgNightRate?.let { "−${Calc.fmtNumber(it)}%/h" } ?: "—",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        avgNightRate == null -> MaterialTheme.colorScheme.onSurface
+                        avgNightRate <= 0.8 -> sem.healthy
+                        avgNightRate <= 1.5 -> sem.caution
+                        else -> sem.critical
+                    },
+                    maxLines = 1
+                )
+                Text("Night drain", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    chargeCount.toString(),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = sem.charging,
+                    maxLines = 1
+                )
+                Text(if (chargeCount == 1) "Charge" else "Charges", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
     }
