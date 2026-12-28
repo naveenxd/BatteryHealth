@@ -55,7 +55,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -63,8 +62,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -164,7 +161,7 @@ enum class MainTab(
     History("History", Icons.Rounded.History, Icons.Outlined.History)
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
     val context = LocalContext.current
@@ -180,10 +177,6 @@ fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
     val chargeScroll = rememberScrollState()
     val drainScroll = rememberScrollState()
     val historyScroll = rememberScrollState()
-    val healthBarState = rememberTopAppBarState()
-    val chargeBarState = rememberTopAppBarState()
-    val drainBarState = rememberTopAppBarState()
-    val historyBarState = rememberTopAppBarState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     DisposableEffect(lifecycleOwner, repo, setupDone) {
@@ -354,8 +347,7 @@ fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
                                     onTab = { switchTab(it, null) },
                                     historyFilter = historyFilter,
                                     onHistoryFilter = { historyFilter = it },
-                                    scrollStates = listOf(healthScroll, chargeScroll, drainScroll, historyScroll),
-                                    barStates = listOf(healthBarState, chargeBarState, drainBarState, historyBarState)
+                                    scrollStates = listOf(healthScroll, chargeScroll, drainScroll, historyScroll)
                                 )
                             }
                         }
@@ -406,7 +398,6 @@ fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainShell(
     repo: AppRepo,
@@ -417,8 +408,7 @@ private fun MainShell(
     onTab: (Int) -> Unit,
     historyFilter: Int,
     onHistoryFilter: (Int) -> Unit,
-    scrollStates: List<ScrollState>,
-    barStates: List<TopAppBarState>
+    scrollStates: List<ScrollState>
 ) {
     BackHandler(enabled = canGoBack, onBack = onBack)
     val scope = rememberCoroutineScope()
@@ -426,9 +416,8 @@ private fun MainShell(
     val isCharging = repo.snapshot.charging && !repo.snapshot.full
     val showLabels = remember(repo.prefsVersion) { repo.prefs.showNavLabels }
     val onReselect: (Int) -> Unit = { idx ->
-        scope.launch {
-            scrollStates.getOrNull(idx)?.animateScrollTo(0)
-            barStates.getOrNull(idx)?.heightOffset = 0f
+        scrollStates.getOrNull(idx)?.let { s ->
+            if (s.value > 0) scope.launch { runCatching { s.animateScrollTo(0) } }
         }
     }
 
@@ -472,12 +461,12 @@ private fun MainShell(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, barStates, open)
+                    TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
                 }
             }
         } else {
             Box(Modifier.fillMaxSize()) {
-                TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, barStates, open)
+                TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
                 FloatingExpressiveNavBar(
                     selectedIndex = selectedIndex,
                     isCharging = isCharging,
@@ -494,7 +483,6 @@ private fun MainShell(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TabContent(
     repo: AppRepo,
@@ -502,7 +490,6 @@ private fun TabContent(
     historyFilter: Int,
     onHistoryFilter: (Int) -> Unit,
     scrollStates: List<ScrollState>,
-    barStates: List<TopAppBarState>,
     open: (String) -> Unit
 ) {
     AnimatedContent(
@@ -515,10 +502,10 @@ private fun TabContent(
         label = "tab-switch"
     ) { index ->
         when (MainTab.entries[index]) {
-            MainTab.Health -> HealthScreen(repo, open, scrollStates[0], barStates[0])
-            MainTab.Charge -> ChargeScreen(repo, open, scrollStates[1], barStates[1])
-            MainTab.Drain -> DrainScreen(repo, open, scrollStates[2], barStates[2])
-            MainTab.History -> HistoryScreen(repo, historyFilter, onHistoryFilter, open, scrollStates[3], barStates[3])
+            MainTab.Health -> HealthScreen(repo, open, scrollStates[0])
+            MainTab.Charge -> ChargeScreen(repo, open, scrollStates[1])
+            MainTab.Drain -> DrainScreen(repo, open, scrollStates[2])
+            MainTab.History -> HistoryScreen(repo, historyFilter, onHistoryFilter, open, scrollStates[3])
         }
     }
 }
