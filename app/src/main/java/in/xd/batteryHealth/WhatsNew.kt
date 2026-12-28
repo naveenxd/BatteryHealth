@@ -17,21 +17,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -344,7 +351,7 @@ fun WhatsNewScreen(repo: AppRepo, onBack: () -> Unit) {
 
     val isChecking = updateState is UpdateState.Checking
     SubScreen(
-        title = "What's new",
+        title = "Changelog",
         subtitle = "Installed v$currentVer",
         onBack = onBack,
         actions = {
@@ -468,14 +475,15 @@ private fun VersionChangelogCard(
             Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                 when (updateState) {
                     is UpdateState.Downloading -> {
+                        val smoothP = smoothDownloadProgress(updateState.progress)
                         Text(
-                            "Downloading · ${(updateState.progress * 100).roundToInt()}%",
+                            "Downloading · ${(smoothP * 100f).roundToInt().coerceIn(0, 100)}%",
                             style = MaterialTheme.typography.labelLarge.tabular(),
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(6.dp))
                         LinearWavyProgressIndicator(
-                            progress = { updateState.progress },
+                            progress = { smoothP },
                             modifier = Modifier.fillMaxWidth().height(10.dp),
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -521,6 +529,112 @@ private fun VersionChangelogCard(
                 DividerLine()
                 Spacer(Modifier.height(14.dp))
                 ChangelogSectionsView(sections = entry.sections)
+            }
+        }
+    }
+}
+
+/**
+ * Post-update What's New bottom sheet shown automatically on the first open after updating,
+ * using the same clean, flat ColorOS-Enhancer-inspired layout as the Changelog page.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun WhatsNewSheet(
+    repo: AppRepo,
+    onOpenChangelog: () -> Unit
+) {
+    val context = LocalContext.current
+    val currentVer = remember { AppUpdater.currentVersion(context) }
+    val entry = remember(currentVer) {
+        val raw = ChangelogParser.loadBundled(context)
+        val parsed = ChangelogParser.parseChangelog(raw, currentVer)
+        parsed.firstOrNull { it.isCurrent } ?: parsed.firstOrNull()
+    }
+    if (entry == null) {
+        androidx.compose.runtime.LaunchedEffect(currentVer) {
+            repo.prefs.lastSeenVersion = currentVer
+            AppUpdater.showWhatsNewSheet = false
+        }
+        return
+    }
+
+    val dateText = remember(entry.date) { ChangelogParser.formatReleaseDate(entry.date) }
+    val displayVer = entry.version.removePrefix("v").removePrefix("V")
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun dismiss() {
+        repo.prefs.lastSeenVersion = currentVer
+        AppUpdater.showWhatsNewSheet = false
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = ::dismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExpressiveShapeBadge(
+                    shape = PolarShape.Cookie,
+                    bgColor = MaterialTheme.colorScheme.primaryContainer,
+                    fgColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    size = 48.dp,
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconFraction = 0.48f
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "What's new in $displayVer",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        dateText ?: "Updated to v$currentVer",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                ChangelogSectionsView(sections = entry.sections)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TonalButton(
+                    text = "Changelog",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        dismiss()
+                        onOpenChangelog()
+                    }
+                )
+                PrimaryButton(
+                    text = "Got it",
+                    modifier = Modifier.weight(1.25f),
+                    onClick = ::dismiss
+                )
             }
         }
     }
