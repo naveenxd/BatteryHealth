@@ -154,9 +154,16 @@ object UsageReader {
     fun hasAccess(context: Context): Boolean {
         return try {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
-            )
+            val mode = if (android.os.Build.VERSION.SDK_INT >= 36) {
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
+                )
+            }
             mode == AppOpsManager.MODE_ALLOWED
         } catch (_: Throwable) { false }
     }
