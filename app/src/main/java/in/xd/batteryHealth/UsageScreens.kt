@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -89,29 +90,190 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * MERGED AccuBattery-style Usage Screen combining:
- *  - Unified Live Timeline Graph (Charge + Drain + Screen-on bands + Power/Temp toggle!)
- *  - Adaptive live Hero (Charging speed/ETA with Wavy progress OR Screen-on/Drain/Deep sleep!)
- *  - Expressive segmented mode switcher: Live | Charge | Drain
+ * Dedicated Charging tab (AccuBattery-style):
+ * Live charging hero, live/last charge curve, cell config, alerts (single home!), and link to History.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun UsageScreen(
+fun ChargeScreen(
     repo: AppRepo,
-    segment: Int,
-    onSegment: (Int) -> Unit,
     open: (String) -> Unit,
     scrollState: ScrollState = rememberScrollState()
 ) {
     repo.uiVersion
     repo.prefsVersion
-    val context = LocalContext.current
+    val s = repo.snapshot
+    val prefs = repo.prefs
+    val sem = batteryColors
+    val active = repo.activeSession
+    val fullNow = s.full
+    val chargingNow = s.charging && !fullNow
+    val curveSession = remember(repo.uiVersion) {
+        active?.takeIf { it.samples.size >= 2 }
+            ?: repo.sessions.filter { it.samples.size >= 2 }.maxByOrNull { it.end }
+    }
+    var editCells by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = Spacing.md)
+            .padding(bottom = Spacing.bottomBarClearance)
+            .navigationBarsPadding()
+    ) {
+        PageHeader(
+            title = "Charging",
+            kicker = when {
+                fullNow -> "Full · ${s.plugLabel}"
+                chargingNow -> "Live · ${s.plugLabel}"
+                s.plugged -> "Connected · ${s.statusLabel}"
+                else -> "Unplugged · ${s.level ?: "—"}%"
+            },
+            liveDot = chargingNow,
+            liveColor = sem.charging,
+            action = {
+                TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
+            }
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        LiveChargingHero(repo = repo)
+
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard(
+                label = "Phone ETA",
+                iconVec = Icons.Rounded.Schedule,
+                value = when {
+                    s.full -> "Full"
+                    !s.charging -> "—"
+                    s.etaPhoneMs != null -> Calc.fmtDurationCompact(s.etaPhoneMs)
+                    else -> "—"
+                },
+                sub = "Android estimate",
+                modifier = Modifier.weight(1f)
+            )
+            MetricCard(
+                label = "Cell config",
+                iconVec = Icons.Rounded.Memory,
+                value = if (s.cells == 2) "Dual" else "Single",
+                sub = if (prefs.cells == 0) "Auto · tap to change" else "Manual override",
+                modifier = Modifier.weight(1f),
+                onClick = { editCells = true }
+            )
+        }
+
+        if (curveSession != null) {
+            val isLiveCurve = active != null && curveSession.start == active.start
+            Spacer(Modifier.height(12.dp))
+            AppCard(
+                modifier = Modifier.staggeredEnter(2),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                padding = PaddingValues(16.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (isLiveCurve) "Live charge curve" else "Last charge curve",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            if (isLiveCurve) "${curveSession.startLevel}% → ${curveSession.endLevel}% · in progress"
+                            else "${curveSession.startLevel}% → ${curveSession.endLevel}% · ${Calc.fmtRelativeDayTime(curveSession.end)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SmallTextButton("Details", onClick = { open("session:${curveSession.start}") })
+                }
+                Spacer(Modifier.height(10.dp))
+                SessionDetailChart(session = curveSession, live = isLiveCurve)
+            }
+        }
+
+        // Single home for Charge & Temperature alert controls (Settings links here instead of duplicating!)
+        SectionLabel("Alerts")
+        Column(Modifier.fillMaxWidth().staggeredEnter(3), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ExpandableAlertTile(
+                title = "Charge alert",
+                subtitle = if (prefs.chargeAlert) "Notify once at ${prefs.chargeAlertLevel}%" else "Off · tap toggle to pick target",
+                index = 0,
+                count = 2,
+                checked = prefs.chargeAlert,
+                onCheckedChange = { prefs.chargeAlert = it; prefs.setFlag("charge_fired", false); repo.notifyPrefs() },
+                sliderLabel = "Alert level",
+                value = prefs.chargeAlertLevel.coerceIn(50, 100),
+                range = 50..100,
+                presets = listOf(60, 80, 90, 100),
+                format = { "$it%" },
+                onValueChange = { v -> prefs.chargeAlertLevel = v; prefs.setFlag("charge_fired", false); repo.notifyPrefs() },
+                icon = Icons.Rounded.Bolt,
+                iconBg = sem.healthyContainer,
+                iconTint = sem.onHealthyContainer,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onAccentColor = MaterialTheme.colorScheme.onPrimary
+            )
+            ExpandableAlertTile(
+                title = "Temperature alert",
+                subtitle = if (prefs.tempAlert) "Warn at ${prefs.tempAlertC}°C · re-arms −2°C" else "Off · tap toggle to pick limit",
+                index = 1,
+                count = 2,
+                checked = prefs.tempAlert,
+                onCheckedChange = { prefs.tempAlert = it; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
+                sliderLabel = "Heat threshold",
+                value = prefs.tempAlertC.coerceIn(35, 50),
+                range = 35..50,
+                presets = listOf(38, 40, 42, 45),
+                format = { "$it°C" },
+                onValueChange = { v -> prefs.tempAlertC = v; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
+                icon = Icons.Rounded.Thermostat,
+                iconBg = sem.cautionContainer,
+                iconTint = sem.onCautionContainer,
+                accentColor = sem.caution,
+                onAccentColor = if (sem.caution.luminance() > 0.45f) Color(0xFF2E1A00) else Color.White
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        GroupedContainer(1, modifier = Modifier.staggeredEnter(4)) { _, shape ->
+            GroupedActionTile(
+                title = "View charge history",
+                subtitle = if (repo.sessions.isEmpty()) "Sessions save automatically when you unplug"
+                else "${repo.sessions.size} saved charges & monthly totals",
+                icon = Icons.Rounded.History,
+                shape = shape,
+                onClick = { open("charge_history") }
+            )
+        }
+    }
+
+    if (editCells) {
+        val opts = listOf("Auto-detect", "Single cell", "Dual cell")
+        val vals = listOf(0, 1, 2)
+        ChoiceDialog("Battery cell type", opts, vals.indexOf(prefs.cells).coerceAtLeast(0), { idx ->
+            prefs.cells = vals[idx]; repo.bump()
+        }, { editCells = false })
+    }
+}
+
+/**
+ * Dedicated Discharging tab (AccuBattery-style):
+ * Screen-on / awake-off / deep-sleep split hero, live drain rates & Time left,
+ * interactive 24h / Since unplug timeline graph, and clean breakdown links.
+ */
+@Composable
+fun DrainScreen(
+    repo: AppRepo,
+    open: (String) -> Unit,
+    scrollState: ScrollState = rememberScrollState()
+) {
+    repo.uiVersion
+    repo.prefsVersion
     val s = repo.snapshot
     val prefs = repo.prefs
     val sem = batteryColors
     val now = System.currentTimeMillis()
-    val fullNow = s.full
-    val chargingNow = s.charging && !fullNow
     var metricIndex by rememberSaveable { mutableIntStateOf(0) }
     var rangeIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = 24h, 1 = Since unplug
 
@@ -133,6 +295,12 @@ fun UsageScreen(
     val endLevel = if (rec != null && rec.end == 0L) (s.level ?: rec.endLevel) else rec?.endLevel
     val drop = if (rec != null && endLevel != null) max(0, rec.startLevel - endLevel) else 0
     val drainRate = if (totalMs > 60_000L && drop > 0) drop / (totalMs / 3_600_000.0) else null
+    val avgCurrent = remember(repo.uiVersion) { repo.avgCurrentMa(now) }
+    val split = rec?.let { repo.drainSplit(it, now, s.level) }
+    val powerDrawW = s.powerW?.takeIf { !s.plugged && it > 0.05 }
+    val liveEst = repo.liveTimeLeft(rec, now)
+    val latestNight = repo.nights.maxByOrNull { it.end }
+    val stats = repo.advancedStats
 
     Column(
         Modifier
@@ -143,157 +311,21 @@ fun UsageScreen(
             .navigationBarsPadding()
     ) {
         PageHeader(
-            title = "Usage",
+            title = "Discharging",
             kicker = when {
-                fullNow -> "Full · ${s.plugLabel}"
-                chargingNow -> "Charging · ${s.plugLabel}"
-                s.plugged -> "Connected · ${s.statusLabel}"
+                s.plugged -> "Plugged in · last discharge"
                 rec != null -> "On battery · ${Calc.fmtDurationCompact(totalMs)}"
-                else -> "On battery"
+                else -> "On battery · ${s.level ?: "—"}%"
             },
-            liveDot = chargingNow || prefs.monitor,
-            liveColor = if (chargingNow) sem.charging else sem.discharging,
+            liveDot = !s.plugged && prefs.monitor,
+            liveColor = sem.discharging,
             action = {
-                TonalIconButton(
-                    icon = Icons.Rounded.History,
-                    contentDescription = "History",
-                    onClick = { open(if (segment == 1) "charge_history" else "use_history") }
-                )
+                TonalIconButton(Icons.Rounded.Tune, "Settings", onClick = { open("settings") })
             }
         )
 
-        Spacer(Modifier.height(8.dp))
-
-        // Segmented Mode Switcher: Live | Charge | Drain
-        ExpressiveSegmentedTabs(
-            options = listOf("Live", "Charge", "Drain"),
-            selectedIndex = segment,
-            onSelect = onSegment,
-            modifier = Modifier.staggeredEnter(0)
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        AnimatedContent(
-            targetState = segment,
-            transitionSpec = {
-                val forward = targetState > initialState
-                (slideInHorizontally(ExpressiveMotion.spatialDefault()) { w -> if (forward) w / 6 else -w / 6 } + fadeIn(tween(180)))
-                    .togetherWith(slideOutHorizontally(ExpressiveMotion.spatialFast()) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(120)))
-            },
-            label = "usage-mode"
-        ) { mode ->
-            Column(Modifier.fillMaxWidth()) {
-                when (mode) {
-                    0 -> LiveMergedSection(
-                        repo = repo,
-                        timeline = timeline,
-                        metricIndex = metricIndex,
-                        onMetric = { metricIndex = it },
-                        rangeIndex = rangeIndex,
-                        onRange = { rangeIndex = it },
-                        rec = rec,
-                        totalMs = totalMs,
-                        screenOn = screenOn,
-                        offAwake = offAwake,
-                        deep = deep,
-                        drop = drop,
-                        drainRate = drainRate,
-                        onSwitchSegment = onSegment,
-                        open = open
-                    )
-                    1 -> ChargeFocusSection(repo = repo, open = open)
-                    else -> DrainFocusSection(
-                        repo = repo,
-                        context = context,
-                        rec = rec,
-                        totalMs = totalMs,
-                        screenOn = screenOn,
-                        screenOff = screenOff,
-                        offAwake = offAwake,
-                        deep = deep,
-                        drop = drop,
-                        drainRate = drainRate,
-                        open = open
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun LiveMergedSection(
-    repo: AppRepo,
-    timeline: List<TimelinePoint>,
-    metricIndex: Int,
-    onMetric: (Int) -> Unit,
-    rangeIndex: Int,
-    onRange: (Int) -> Unit,
-    rec: DischargeRecord?,
-    totalMs: Long,
-    screenOn: Long,
-    offAwake: Long,
-    deep: Long,
-    drop: Int,
-    drainRate: Double?,
-    onSwitchSegment: (Int) -> Unit,
-    open: (String) -> Unit
-) {
-    val s = repo.snapshot
-    val prefs = repo.prefs
-    val sem = batteryColors
-    val fullNow = s.full
-    val chargingNow = s.charging && !fullNow
-
-    // 1. AccuBattery-Style Unified Usage + Charge Graph Card
-    AppCard(color = MaterialTheme.colorScheme.surfaceContainerLow, padding = PaddingValues(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Charge & drain graph", style = MaterialTheme.typography.titleMedium)
-                Text("Drag to inspect any moment", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            MetricMiniPills(
-                options = listOf("%", "W", "°C"),
-                selected = metricIndex,
-                onSelect = onMetric
-            )
-        }
         Spacer(Modifier.height(10.dp))
-        UnifiedTimelineChart(
-            points = timeline,
-            metric = TimelineMetric.entries[metricIndex.coerceIn(0, TimelineMetric.entries.lastIndex)],
-            height = 192.dp
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("24h", "Since unplug").forEachIndexed { idx, lbl ->
-                val active = rangeIndex == idx
-                Box(
-                    Modifier
-                        .clip(PillShape)
-                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
-                        .clickable { onRange(idx) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        lbl,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
 
-    Spacer(Modifier.height(12.dp))
-
-    // 2. Adaptive Live Status Hero (Charging Wavy Hero OR Discharging Split Hero)
-    if (chargingNow || fullNow) {
-        LiveChargingHero(repo = repo, onClick = { onSwitchSegment(1) })
-    } else {
         LiveDischargingHero(
             rec = rec,
             level = s.level,
@@ -304,123 +336,161 @@ private fun LiveMergedSection(
             deep = deep,
             drop = drop,
             drainRate = drainRate,
-            onClick = { onSwitchSegment(2) }
+            onClick = if (rec != null) ({ open("discharge:${rec.start}") }) else null
         )
-    }
 
-    Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
 
-    // 3. Bento Cross-Preview (always gives instant access to BOTH Charging & Discharging!)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val lastSession = repo.activeSession ?: repo.sessions.maxByOrNull { it.end }
-        if (chargingNow || fullNow) {
-            MetricCard(
-                label = "Last discharge",
-                iconVec = Icons.Rounded.Timer,
-                value = rec?.let { Calc.fmtDurationCompact(screenOn) } ?: "—",
-                sub = rec?.let { "$drop% used · ${Calc.fmtDurationCompact(totalMs)}" } ?: "No discharge yet",
-                accentColor = sem.discharging,
-                modifier = Modifier.weight(1f),
-                onClick = { onSwitchSegment(2) }
-            )
-            MetricCard(
-                label = "Alert target",
-                iconVec = Icons.Rounded.NotificationsActive,
-                value = if (prefs.chargeAlert) "${prefs.chargeAlertLevel}%" else "Off",
-                sub = if (prefs.chargeAlert) "Notify on charge" else "Tap Charge tab",
-                accentColor = sem.charging,
-                modifier = Modifier.weight(1f),
-                onClick = { onSwitchSegment(1) }
-            )
-        } else {
-            val liveEst = repo.liveTimeLeft(rec, System.currentTimeMillis())
+        Row(Modifier.fillMaxWidth().staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard(
                 label = "Time left",
                 iconVec = Icons.Rounded.Schedule,
-                value = liveEst?.let { Calc.fmtDurationCompact(it.ms) } ?: "—",
-                sub = liveEst?.let { "${it.sourceLabel} · ${Calc.fmtNumber(it.ratePctPerHr)}%/h" } ?: "Gathering rate",
+                value = if (s.plugged) "—" else liveEst?.let { Calc.fmtDurationCompact(it.ms) } ?: "—",
+                sub = when {
+                    s.plugged -> "Unplug to estimate"
+                    liveEst != null -> "${liveEst.sourceLabel} · ${Calc.fmtNumber(liveEst.ratePctPerHr)}%/h"
+                    else -> "Gathering rate"
+                },
                 accentColor = sem.discharging,
-                modifier = Modifier.weight(1f),
-                onClick = { onSwitchSegment(2) }
+                modifier = Modifier.weight(1f)
             )
             MetricCard(
-                label = "Last charge",
+                label = "Avg current",
                 iconVec = Icons.Rounded.Bolt,
-                value = lastSession?.let { "${it.startLevel}→${it.endLevel}%" } ?: "—",
-                sub = lastSession?.let { if (it.peakW > 0) "Peak ${Calc.fmtNumber(it.peakW)} W" else Calc.fmtDurationCompact(it.durationMs) } ?: "No charges yet",
-                accentColor = sem.charging,
-                modifier = Modifier.weight(1f),
-                onClick = { onSwitchSegment(1) }
+                value = avgCurrent?.let { Calc.fmtNumber(abs(it), 0) } ?: "—",
+                unit = if (avgCurrent != null) "mA" else null,
+                sub = powerDrawW?.let { "${Calc.fmtNumber(it)} W live draw" } ?: "1-minute average",
+                accentColor = sem.caution,
+                modifier = Modifier.weight(1f)
             )
         }
-    }
 
-    // 4. Unified AccuBattery-inspired chronological Activity Feed (Charges + Discharges!)
-    val feed = remember(repo.uiVersion) { repo.activityFeed(limit = 6) }
-    var expandedChargeKey by remember { mutableStateOf<Long?>(null) }
-    if (feed.isNotEmpty()) {
-        SectionLabel("Recent Activity", action = "History", onAction = { open("use_history") })
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            feed.forEachIndexed { idx, entry ->
-                when (entry) {
-                    is ActivityEntry.Charge -> {
-                        val isOpen = expandedChargeKey == entry.session.start
-                        ExpandableChargeSessionCard(
-                            session = entry.session,
-                            live = entry.live,
-                            index = idx,
-                            count = feed.size,
-                            expanded = isOpen,
-                            onToggle = { expandedChargeKey = if (isOpen) null else entry.session.start },
-                            onOpenDetail = { open("session:${entry.session.start}") },
-                            ratedMah = s.capacityMah
-                        )
-                    }
-                    is ActivityEntry.Drain -> {
-                        DischargeSessionCard(
-                            record = entry.record,
-                            live = entry.live,
-                            currentLevel = s.level,
-                            repo = repo,
-                            index = idx,
-                            count = feed.size,
-                            onClick = { open("discharge:${entry.record.start}") }
+        if (split != null && (split.screenOnPctPerHr != null || split.screenOffPctPerHr != null)) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard(
+                    label = "Screen on rate",
+                    iconVec = Icons.Rounded.Timer,
+                    value = split.screenOnPctPerHr?.let { Calc.fmtNumber(it) } ?: "—",
+                    unit = if (split.screenOnPctPerHr != null) "%/h" else null,
+                    sub = if (split.screenOnBasisMs >= 300_000L && split.screenOnPctPerHr != null) {
+                        "${Calc.fmtNumber(split.screenOnDropPct, 0)}% over ${Calc.fmtDurationCompact(split.screenOnBasisMs)}"
+                    } else "Needs more samples",
+                    accentColor = sem.screenOn,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricCard(
+                    label = "Screen off rate",
+                    iconVec = Icons.Rounded.Bedtime,
+                    value = split.screenOffPctPerHr?.let { Calc.fmtNumber(it) } ?: "—",
+                    unit = if (split.screenOffPctPerHr != null) "%/h" else null,
+                    sub = if (split.screenOffBasisMs >= 600_000L && split.screenOffPctPerHr != null) {
+                        "${Calc.fmtNumber(split.screenOffDropPct, 0)}% over ${Calc.fmtDurationCompact(split.screenOffBasisMs)}"
+                    } else "Needs more samples",
+                    accentColor = sem.deepSleep,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else if (drainRate != null) {
+            Spacer(Modifier.height(10.dp))
+            MetricCard(
+                label = "Combined drain",
+                iconVec = Icons.Rounded.Speed,
+                value = Calc.fmtNumber(drainRate),
+                unit = "%/h",
+                sub = "$drop% in ${Calc.fmtDurationCompact(totalMs)} (incl. sleep)",
+                accentColor = sem.discharging,
+                modifier = Modifier.fillMaxWidth().staggeredEnter(1)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        AppCard(
+            modifier = Modifier.staggeredEnter(2),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            padding = PaddingValues(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Charge & drain graph", style = MaterialTheme.typography.titleMedium)
+                    Text("Drag to inspect any moment", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                MetricMiniPills(
+                    options = listOf("%", "W", "°C"),
+                    selected = metricIndex,
+                    onSelect = { metricIndex = it }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            UnifiedTimelineChart(
+                points = timeline,
+                metric = TimelineMetric.entries[metricIndex.coerceIn(0, TimelineMetric.entries.lastIndex)],
+                height = 188.dp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("24h", "Since unplug").forEachIndexed { idx, lbl ->
+                    val selected = rangeIndex == idx
+                    Box(
+                        Modifier
+                            .clip(PillShape)
+                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
+                            .clickable { rangeIndex = idx }
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            lbl,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
         }
-    }
 
-    // 5. Explore & Tests
-    SectionLabel("Deep Dive")
-    val stats = repo.advancedStats
-    GroupedContainer(5) { i, shape ->
-        when (i) {
-            0 -> GroupedActionTile("Top Battery Use", shape, subtitle = stats?.let { "${it.apps.size} apps · ${it.source}" } ?: "Needs Advanced Mode", icon = Icons.Rounded.Apps, onClick = { open("battery_use") })
-            1 -> GroupedActionTile("Charge History", shape, subtitle = "${repo.sessions.size} saved charge sessions", icon = Icons.Rounded.Bolt, onClick = { open("charge_history") })
-            2 -> GroupedActionTile("Discharge History", shape, subtitle = "${repo.discharges.size} saved discharges", icon = Icons.Rounded.History, onClick = { open("use_history") })
-            3 -> GroupedActionTile("Screen-On From 100%", shape, subtitle = "Compare full discharges", icon = Icons.Rounded.BatteryChargingFull, onClick = { open("screen_history") })
-            else -> GroupedActionTile("Overnight Drain", shape, subtitle = "Always on · sleep nights & test", icon = Icons.Rounded.Bedtime, onClick = { open("overnight") })
+        SectionLabel("Breakdown")
+        GroupedContainer(3, modifier = Modifier.staggeredEnter(3)) { i, shape ->
+            when (i) {
+                0 -> GroupedActionTile(
+                    title = "Top battery use",
+                    shape = shape,
+                    subtitle = stats?.apps?.firstOrNull()?.let { "Top: ${it.label} (${Calc.fmtNumber(it.mah)} mAh)" } ?: "Needs Advanced Mode",
+                    value = stats?.apps?.size?.toString(),
+                    icon = Icons.Rounded.Apps,
+                    onClick = { open("battery_use") }
+                )
+                1 -> GroupedActionTile(
+                    title = "Overnight drain",
+                    shape = shape,
+                    subtitle = if (latestNight != null) "${Calc.fmtDurationCompact(latestNight.end - latestNight.start)} · ${Calc.fmtNumber(latestNight.deepSleepPct, 0)}% deep sleep"
+                    else "Always on · sleep nights & manual test",
+                    value = latestNight?.let { "−${Calc.fmtNumber(it.rate)}%/h" } ?: "—",
+                    icon = Icons.Rounded.Bedtime,
+                    sharedKey = "tile_overnight",
+                    onClick = { open("overnight") }
+                )
+                else -> GroupedActionTile(
+                    title = "Screen-on from 100%",
+                    shape = shape,
+                    subtitle = "Compare full discharges",
+                    value = repo.discharges.count { it.startLevel >= 100 && it.complete }.toString(),
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    onClick = { open("screen_history") }
+                )
+            }
         }
-    }
 
-    SectionLabel("Tests")
-    GroupedContainer(2) { i, shape ->
-        when (i) {
-            0 -> GroupedActionTile(
-                "Discharge Capacity Test",
-                shape,
-                subtitle = repo.capRun?.let { "Running · ${it.startLevel}% → ${it.latestLevel}%" } ?: repo.capResults.maxByOrNull { it.t }?.let { "Last: ${Calc.fmtInt(it.capacityMah)} mAh" } ?: "Start at 100% unplugged",
-                icon = Icons.Rounded.Science,
-                onClick = { open("capacity_test") }
-            )
-            else -> GroupedActionTile(
-                "Battery Life Test",
-                shape,
-                subtitle = if (prefs.lifeStart > 0) "Running now · screen kept on" else repo.lifeResults.maxByOrNull { it.t }?.let { "Last: ${Calc.fmtNumber(it.ratePerHour)}%/h" } ?: "Screen-on drain at 50% brightness",
-                icon = Icons.Rounded.Timer,
-                onClick = { open("life_test") }
+        Spacer(Modifier.height(14.dp))
+        GroupedContainer(1, modifier = Modifier.staggeredEnter(4)) { _, shape ->
+            GroupedActionTile(
+                title = "View discharge history",
+                subtitle = if (repo.discharges.isEmpty()) "Unplug with Monitor on to save sessions"
+                else "${repo.discharges.size} saved discharges",
+                icon = Icons.Rounded.History,
+                shape = shape,
+                onClick = { open("use_history") }
             )
         }
     }
@@ -682,7 +752,7 @@ private fun SplitLegend(label: String, value: String, color: Color, modifier: Mo
 }
 
 @Composable
-private fun DischargeSessionCard(
+internal fun DischargeSessionCard(
     record: DischargeRecord,
     live: Boolean,
     currentLevel: Int?,
@@ -768,246 +838,6 @@ private fun DischargeSessionCard(
         }
         Spacer(Modifier.height(10.dp))
         SessionRangeBar(fromPct = record.startLevel, toPct = endLvl, color = sem.discharging)
-    }
-}
-
-@Composable
-private fun ChargeFocusSection(repo: AppRepo, open: (String) -> Unit) {
-    val s = repo.snapshot
-    val prefs = repo.prefs
-    val sem = batteryColors
-    val session = repo.activeSession
-    var editCells by remember { mutableStateOf(false) }
-    var expandedChargeKey by remember { mutableStateOf<Long?>(null) }
-
-    LiveChargingHero(repo = repo)
-
-    Spacer(Modifier.height(12.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MetricCard(
-            label = "Phone ETA",
-            iconVec = Icons.Rounded.Schedule,
-            value = when {
-                s.full -> "Full"
-                !s.charging -> "—"
-                s.etaPhoneMs != null -> Calc.fmtDurationCompact(s.etaPhoneMs)
-                else -> "—"
-            },
-            sub = "Android estimate",
-            modifier = Modifier.weight(1f)
-        )
-        MetricCard(
-            label = "Cell config",
-            iconVec = Icons.Rounded.Memory,
-            value = if (s.cells == 2) "Dual" else "Single",
-            sub = if (prefs.cells == 0) "Auto · tap to change" else "Manual override",
-            modifier = Modifier.weight(1f),
-            onClick = { editCells = true }
-        )
-    }
-
-    SectionLabel("Alerts")
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ExpandableAlertTile(
-            title = "Charge alert",
-            subtitle = if (prefs.chargeAlert) "Notify once at ${prefs.chargeAlertLevel}%" else "Off · tap toggle to pick target",
-            index = 0,
-            count = 2,
-            checked = prefs.chargeAlert,
-            onCheckedChange = { prefs.chargeAlert = it; prefs.setFlag("charge_fired", false); repo.notifyPrefs() },
-            sliderLabel = "Alert level",
-            value = prefs.chargeAlertLevel.coerceIn(50, 100),
-            range = 50..100,
-            presets = listOf(60, 80, 90, 100),
-            format = { "$it%" },
-            onValueChange = { v -> prefs.chargeAlertLevel = v; prefs.setFlag("charge_fired", false); repo.notifyPrefs() },
-            icon = Icons.Rounded.Bolt,
-            iconBg = sem.healthyContainer,
-            iconTint = sem.onHealthyContainer,
-            accentColor = MaterialTheme.colorScheme.primary,
-            onAccentColor = MaterialTheme.colorScheme.onPrimary
-        )
-        ExpandableAlertTile(
-            title = "Temperature alert",
-            subtitle = if (prefs.tempAlert) "Warn at ${prefs.tempAlertC}°C" else "Off · tap toggle to pick limit",
-            index = 1,
-            count = 2,
-            checked = prefs.tempAlert,
-            onCheckedChange = { prefs.tempAlert = it; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
-            sliderLabel = "Heat threshold",
-            value = prefs.tempAlertC.coerceIn(35, 50),
-            range = 35..50,
-            presets = listOf(38, 40, 42, 45),
-            format = { "$it°C" },
-            onValueChange = { v -> prefs.tempAlertC = v; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
-            icon = Icons.Rounded.Thermostat,
-            iconBg = sem.cautionContainer,
-            iconTint = sem.onCautionContainer,
-            accentColor = sem.caution,
-            onAccentColor = if (sem.caution.luminance() > 0.45f) Color(0xFF2E1A00) else Color.White
-        )
-    }
-
-    if (repo.sessions.isNotEmpty()) {
-        SectionLabel("Monthly Totals")
-        MonthlyChargingSummaryCard(sessions = repo.sessions, targetLevel = prefs.chargeAlertLevel)
-    }
-
-    val recentSessions = (listOfNotNull(session?.takeIf { it.end > it.start }) + repo.sessions.sortedByDescending { it.end }).take(6)
-    SectionLabel("Recent Charges", action = if (repo.sessions.isNotEmpty()) "All" else null, onAction = { open("charge_history") })
-    if (recentSessions.isEmpty()) {
-        AppCard {
-            Text("No charge sessions yet", style = MaterialTheme.typography.titleSmall)
-            Text("Plug in with Monitor on to log power, temperature and capacity estimates.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            recentSessions.forEachIndexed { i, ses ->
-                val activeNow = ses.start == session?.start
-                val isOpen = expandedChargeKey == ses.start
-                ExpandableChargeSessionCard(
-                    session = ses,
-                    live = activeNow,
-                    index = i,
-                    count = recentSessions.size,
-                    expanded = isOpen,
-                    onToggle = { expandedChargeKey = if (isOpen) null else ses.start },
-                    onOpenDetail = { open("session:${ses.start}") },
-                    ratedMah = s.capacityMah
-                )
-            }
-        }
-    }
-
-    if (editCells) {
-        val opts = listOf("Auto-detect", "Single cell", "Dual cell")
-        val vals = listOf(0, 1, 2)
-        ChoiceDialog("Battery cell type", opts, vals.indexOf(prefs.cells).coerceAtLeast(0), { idx ->
-            prefs.cells = vals[idx]; repo.bump()
-        }, { editCells = false })
-    }
-}
-
-@Composable
-private fun DrainFocusSection(
-    repo: AppRepo,
-    context: android.content.Context,
-    rec: DischargeRecord?,
-    totalMs: Long,
-    screenOn: Long,
-    screenOff: Long,
-    offAwake: Long,
-    deep: Long,
-    drop: Int,
-    drainRate: Double?,
-    open: (String) -> Unit
-) {
-    val s = repo.snapshot
-    val prefs = repo.prefs
-    val sem = batteryColors
-    val now = System.currentTimeMillis()
-    val avgCurrent = remember(repo.uiVersion) { repo.avgCurrentMa(now) }
-    val split = rec?.let { repo.drainSplit(it, now, s.level) }
-    val powerDrawW = s.powerW?.takeIf { !s.plugged && it > 0.05 }
-
-    LiveDischargingHero(rec = rec, level = s.level, monitorOn = prefs.monitor, totalMs = totalMs, screenOn = screenOn, offAwake = offAwake, deep = deep, drop = drop, drainRate = drainRate)
-
-    Spacer(Modifier.height(12.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MetricCard(
-            label = "Combined drain",
-            iconVec = Icons.Rounded.Speed,
-            value = drainRate?.let { Calc.fmtNumber(it) } ?: "—",
-            unit = if (drainRate != null) "%/h" else null,
-            sub = "$drop% in ${Calc.fmtDurationCompact(totalMs)} (incl. sleep)",
-            accentColor = sem.discharging,
-            modifier = Modifier.weight(1f)
-        )
-        MetricCard(
-            label = "Avg current",
-            iconVec = Icons.Rounded.Bolt,
-            value = avgCurrent?.let { Calc.fmtNumber(abs(it), 0) } ?: "—",
-            unit = if (avgCurrent != null) "mA" else null,
-            sub = powerDrawW?.let { "${Calc.fmtNumber(it)} W live draw" } ?: "1-minute average",
-            accentColor = sem.caution,
-            modifier = Modifier.weight(1f)
-        )
-    }
-    if (split != null && (split.screenOnPctPerHr != null || split.screenOffPctPerHr != null)) {
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(
-                label = "Screen on rate",
-                iconVec = Icons.Rounded.Timer,
-                value = split.screenOnPctPerHr?.let { Calc.fmtNumber(it) } ?: "—",
-                unit = if (split.screenOnPctPerHr != null) "%/h" else null,
-                sub = if (split.screenOnBasisMs >= 300_000L && split.screenOnPctPerHr != null) {
-                    "${Calc.fmtNumber(split.screenOnDropPct, 0)}% over ${Calc.fmtDurationCompact(split.screenOnBasisMs)}"
-                } else "Needs more samples",
-                accentColor = sem.screenOn,
-                modifier = Modifier.weight(1f)
-            )
-            MetricCard(
-                label = "Screen off rate",
-                iconVec = Icons.Rounded.Bedtime,
-                value = split.screenOffPctPerHr?.let { Calc.fmtNumber(it) } ?: "—",
-                unit = if (split.screenOffPctPerHr != null) "%/h" else null,
-                sub = if (split.screenOffBasisMs >= 600_000L && split.screenOffPctPerHr != null) {
-                    "${Calc.fmtNumber(split.screenOffDropPct, 0)}% over ${Calc.fmtDurationCompact(split.screenOffBasisMs)}"
-                } else "Needs more samples",
-                accentColor = sem.deepSleep,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-
-    val stats = repo.advancedStats
-    SectionLabel("Apps & Awake")
-    GroupedContainer(3) { i, shape ->
-        when (i) {
-            0 -> GroupedActionTile(
-                "Top Battery Use",
-                shape,
-                subtitle = stats?.apps?.firstOrNull()?.let { "Top: ${it.label} (${Calc.fmtNumber(it.mah)} mAh)" } ?: "Needs Advanced Mode",
-                value = stats?.apps?.size?.toString(),
-                icon = Icons.Rounded.Apps,
-                onClick = { open("battery_use") }
-            )
-            1 -> GroupedActionTile("Screen-On From 100%", shape, subtitle = "Full discharges compared", value = repo.discharges.count { it.startLevel >= 100 && it.complete }.toString(), icon = Icons.Rounded.BatteryChargingFull, onClick = { open("screen_history") })
-            else -> GroupedActionTile("Overnight Drain", shape, subtitle = "Always on · deep sleep & night rate", icon = Icons.Rounded.Bedtime, onClick = { open("overnight") })
-        }
-    }
-
-    val liveDischarge = repo.activeDischarge?.takeIf { it.end == 0L && it.start > 0L && repo.discharges.none { d -> d.start == it.start } }
-    val recent = (listOfNotNull(liveDischarge) + repo.discharges.sortedByDescending { it.start }).take(5)
-    SectionLabel("Recent Discharges", action = if (recent.isNotEmpty()) "All" else null, onAction = { open("use_history") })
-    if (recent.isEmpty()) {
-        AppCard {
-            Text("No saved discharges yet", style = MaterialTheme.typography.titleSmall)
-            Text("Unplug with Monitor on to build discharge history.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            recent.forEachIndexed { i, d ->
-                DischargeSessionCard(
-                    record = d,
-                    live = d.end == 0L,
-                    currentLevel = s.level,
-                    repo = repo,
-                    index = i,
-                    count = recent.size,
-                    onClick = { open("discharge:${d.start}") }
-                )
-            }
-        }
-    }
-
-    SectionLabel("Benchmarks")
-    GroupedContainer(2) { i, shape ->
-        when (i) {
-            0 -> GroupedActionTile("Discharge Capacity Test", shape, subtitle = "Measure real delivered mAh", icon = Icons.Rounded.Science, onClick = { open("capacity_test") })
-            else -> GroupedActionTile("Battery Life Test", shape, subtitle = "Standardised screen-on drain", icon = Icons.Rounded.Timer, onClick = { open("life_test") })
-        }
     }
 }
 
