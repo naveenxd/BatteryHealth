@@ -492,8 +492,11 @@ private fun VersionChangelogCard(
                 when (updateState) {
                     is UpdateState.Downloading -> {
                         val smoothP = smoothDownloadProgress(updateState.progress)
+                        val bytes = if (updateState.totalBytes > 0L) {
+                            " · ${AppUpdater.formatBytes(updateState.downloadedBytes)} / ${AppUpdater.formatBytes(updateState.totalBytes)}"
+                        } else ""
                         Text(
-                            "Downloading · ${(smoothP * 100f).roundToInt().coerceIn(0, 100)}%",
+                            "Downloading · ${(smoothP * 100f).roundToInt().coerceIn(0, 100)}%$bytes",
                             style = MaterialTheme.typography.labelLarge.tabular(),
                             color = MaterialTheme.colorScheme.primary
                         )
