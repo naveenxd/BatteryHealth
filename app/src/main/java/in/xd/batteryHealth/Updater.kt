@@ -455,7 +455,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun UpdateBottomSheet(repo: AppRepo) {
+fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
     val st = AppUpdater.updateState
     val info = when (st) {
         is UpdateState.Available -> st.info
@@ -534,24 +534,40 @@ fun UpdateBottomSheet(repo: AppRepo) {
 
             Spacer(Modifier.height(16.dp))
 
-            // Formatted changelog box
-            Text(
-                "What's new",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-            )
+            // Sectioned changelog cards (same clean design as What's new page)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "What's new",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onOpenChangelog != null && !isBusy) {
+                    SmallTextButton("Full changelog", onClick = {
+                        AppUpdater.showSheet = false
+                        onOpenChangelog()
+                    })
+                }
+            }
+            val parsedSections = remember(info.notes) {
+                ChangelogParser.parseReleaseNotes(info.notes)
+                    .ifEmpty {
+                        listOf(ChangelogSection("Highlights", listOf(ChangelogItem(null, "Bug fixes, stability improvements, and visual polish."))))
+                    }
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FormattedChangelog(info.notes)
+                ChangelogSectionsView(
+                    sections = parsedSections,
+                    rowContainer = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
             }
 
             // Progress / error status area
@@ -633,52 +649,6 @@ fun UpdateBottomSheet(repo: AppRepo) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun FormattedChangelog(raw: String) {
-    val lines = remember(raw) {
-        val cleaned = raw.trim().ifBlank { "Bug fixes, stability improvements, and visual polish." }
-        cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(40)
-    }
-    lines.forEach { line ->
-        when {
-            line.startsWith("#") -> {
-                val heading = line.trimStart('#').trim().replace("**", "")
-                Text(
-                    heading,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-            line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") -> {
-                val body = line.drop(2).trim().replace("**", "").replace("`", "")
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Box(
-                        Modifier
-                            .padding(top = 7.dp, end = 8.dp)
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                    Text(
-                        body,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-            else -> {
-                Text(
-                    line.replace("**", "").replace("`", ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }
