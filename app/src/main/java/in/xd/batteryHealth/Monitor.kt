@@ -158,15 +158,48 @@ class MonitorJob : JobService() {
         val repo = AppRepo.get(applicationContext)
         repo.tick()
         if (repo.prefs.monitor) startMonitor(applicationContext)
-        jobFinished(params, false)
-        return false
+        // 5. Update check every 12h when internet is validated (ETag-cached, notifies once per tag).
+        val bgNow = System.currentTimeMillis()
+        val shouldCheckUpdate = repo.prefs.setupDone &&
+            bgNow - repo.prefs.lastBgUpdateCheckMs >= BG_UPDATE_INTERVAL_MS &&
+            hasValidatedInternet(applicationContext)
+        if (!shouldCheckUpdate) {
+            jobFinished(params, false)
+            return false
+        }
+        repo.prefs.lastBgUpdateCheckMs = bgNow
+        val ctx = applicationContext
+        Thread {
+            try {
+                val res = kotlinx.coroutines.runBlocking { AppUpdater.checkForUpdate(ctx) }
+                if (res is UpdateState.Available && res.info.tag != repo.prefs.notifiedUpdateTag) {
+                    repo.prefs.notifiedUpdateTag = res.info.tag
+                    Notifications.updateAvailable(ctx, res.info)
+                    repo.diag("bg update check found ${res.info.tag}")
+                }
+            } catch (t: Throwable) {
+                repo.diag("bg update check failed: ${t.message}")
+            } finally {
+                jobFinished(params, false)
+            }
+        }.start()
+        return true
     }
+
+    private fun hasValidatedInternet(context: Context): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
 
     override fun onStopJob(params: JobParameters?): Boolean = true
 
     companion object {
         const val JOB_PERIODIC = 4201
         const val JOB_CHARGING = 4202
+        private const val BG_UPDATE_INTERVAL_MS = 12L * 3_600_000L
 
         fun schedule(context: Context) {
             val js = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
