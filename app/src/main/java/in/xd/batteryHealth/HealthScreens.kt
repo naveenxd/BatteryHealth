@@ -251,7 +251,7 @@ fun HealthScreen(
             val footerLeft = when {
                 isChargingLive -> listOfNotNull(
                     s.currentMa?.let { "${Calc.fmtNumber(abs(it), 0)} mA" },
-                    s.tempC?.let { "${Calc.fmtNumber(it)}°C" }
+                    s.tempC?.let { Calc.fmtTempShort(it) }
                 ).joinToString(" · ").ifBlank { s.plugLabel }
                 h.healthPct != null && prefs.settingsPct > 0 -> {
                     val diff = h.healthPct - prefs.settingsPct
@@ -350,9 +350,9 @@ fun HealthScreen(
             MetricCard(
                 label = "Temperature",
                 iconVec = Icons.Rounded.Thermostat,
-                value = s.tempC?.let { Calc.fmtNumber(it) } ?: "—",
-                unit = if (s.tempC != null) "°C" else null,
-                sub = if (s.tempC != null) heat.first + (repo.cpuTemp?.let { " · CPU ${Calc.fmtNumber(it, 0)}°" } ?: "") else "Unavailable",
+                value = s.tempC?.let { Calc.fmtTempValue(it) } ?: "—",
+                unit = if (s.tempC != null) Calc.tempUnit() else null,
+                sub = if (s.tempC != null) heat.first + (repo.cpuTemp?.let { " · CPU ${Calc.fmtTempShort(it, 0)}" } ?: "") else "Unavailable",
                 accentColor = tempAccent,
                 containerColor = if ((s.tempC ?: 0.0) >= 43.0) sem.criticalContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
                 sharedKey = "tile_temp",
@@ -851,7 +851,7 @@ fun TemperatureScreen(repo: AppRepo, onBack: () -> Unit) {
             Text("BATTERY SENSOR", style = MaterialTheme.typography.labelMedium, color = (if (hot) sem.onCriticalContainer else sem.onCautionContainer).copy(alpha = 0.72f), letterSpacing = 1.2.sp)
             Spacer(Modifier.height(4.dp))
             RollingText(
-                s.tempC?.let { "${Calc.fmtNumber(it)}°C" } ?: "—",
+                s.tempC?.let { Calc.fmtTempShort(it) } ?: "—",
                 style = MaterialTheme.typography.displayLarge.copy(fontFamily = GoogleSansDisplay),
                 color = if (hot) sem.onCriticalContainer else sem.onCautionContainer,
                 fontWeight = FontWeight.Bold
@@ -862,7 +862,7 @@ fun TemperatureScreen(repo: AppRepo, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("CPU", repo.cpuTemp?.let { Calc.fmtNumber(it) } ?: "—", if (repo.cpuTemp != null) "Thermal zone" else "Not exposed", Modifier.weight(1f), unit = if (repo.cpuTemp != null) "°C" else null)
+            MetricCard("CPU", repo.cpuTemp?.let { Calc.fmtTempValue(it) } ?: "—", if (repo.cpuTemp != null) "Thermal zone" else "Not exposed", Modifier.weight(1f), unit = if (repo.cpuTemp != null) Calc.tempUnit() else null)
             MetricCard("Heat status", thermalLabel, "Android level ${repo.thermalStatus}", Modifier.weight(1f))
         }
         SectionLabel("Thermal headroom")
@@ -887,7 +887,7 @@ fun TemperatureScreen(repo: AppRepo, onBack: () -> Unit) {
                 Text("Not reported by this phone", style = MaterialTheme.typography.titleMedium)
             }
         }
-        HelpCard("Keeping the battery under 40°C while charging significantly slows long-term wear.")
+        HelpCard("Keeping the battery under ${Calc.fmtTempThreshold(40)} while charging significantly slows long-term wear.")
     }
 }
 
@@ -1086,7 +1086,9 @@ fun ShareHealthScreen(repo: AppRepo, onBack: () -> Unit) {
     val context = LocalContext.current
     val h = repo.health
     val s = repo.snapshot
-    SubScreen(title = "Share Health", onBack = onBack) {
+    val care = repo.care
+    val wear = repo.wear
+    SubScreen(title = "Share Health", subtitle = "Matches your app theme & accent", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
         if (h.healthPct == null) {
             AppCard {
@@ -1097,10 +1099,10 @@ fun ShareHealthScreen(repo: AppRepo, onBack: () -> Unit) {
             return@SubScreen
         }
         AppHero(
-            container = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface
+            container = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.onSurface
         ) {
-            Text("BATTERY HEALTH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.inversePrimary, letterSpacing = 1.4.sp)
+            Text("BATTERY HEALTH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.4.sp)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OrganicHealthGauge(
@@ -1108,26 +1110,40 @@ fun ShareHealthScreen(repo: AppRepo, onBack: () -> Unit) {
                     displayText = h.healthPct.roundToInt().toString(),
                     subtitle = "Health",
                     size = 116.dp,
-                    accentColor = MaterialTheme.colorScheme.inversePrimary,
-                    trackColor = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.16f),
-                    badgeFill = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.08f)
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                    badgeFill = MaterialTheme.colorScheme.surfaceContainerLow
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         h.capacityInt?.let { "${Calc.fmtInt(it)} mAh" } ?: "—",
                         style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
-                        color = MaterialTheme.colorScheme.inverseOnSurface
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         h.originalMah?.let { "of ${Calc.fmtInt(it.roundToInt())} mAh rated" } ?: "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.inverseOnSurface)
+                    Text("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                     s.chip.cycles?.let {
-                        Text("$it cycles reported", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f))
+                        Text("$it cycles reported", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    care.score?.let {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Care score $it/100 · ${care.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (wear.available) {
+                        val wearLine = when {
+                            wear.cycleBased && wear.cyclesTo80 != null -> "~${wear.cyclesTo80.roundToInt()} cycles to 80%"
+                            !wear.cycleBased && wear.monthsTo80 != null -> "~${Calc.fmtNumber(wear.monthsTo80, 0)} mo to 80%"
+                            else -> null
+                        }
+                        wearLine?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

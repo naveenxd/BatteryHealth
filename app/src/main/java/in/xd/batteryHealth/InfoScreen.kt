@@ -56,6 +56,7 @@ import kotlin.math.max
 @Composable
 fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     repo.uiVersion
+    repo.prefsVersion
     val s = repo.snapshot
     val prefs = repo.prefs
     val sem = batteryColors
@@ -140,7 +141,7 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoHeroChip("Voltage", s.voltageMv?.let { "${Calc.fmtNumber(it / 1000.0, 2)} V" } ?: "—", Modifier.weight(1f))
                 InfoHeroChip("Current", s.currentMa?.let { "${Calc.fmtNumber(abs(it), 0)} mA" } ?: "—", Modifier.weight(1f))
-                InfoHeroChip("Temp", s.tempC?.let { "${Calc.fmtNumber(it)}°C" } ?: "—", Modifier.weight(1f))
+                InfoHeroChip("Temp", s.tempC?.let { Calc.fmtTempShort(it) } ?: "—", Modifier.weight(1f))
             }
         }
 
@@ -196,7 +197,7 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             Triple("Current", s.currentMa?.let { "${Calc.fmtNumber(it)} mA" } ?: "Not available", Icons.Rounded.ElectricBolt),
             if (s.cells == 2 && s.voltageMv != null) Triple("Per-cell voltage", "${Calc.fmtNumber(s.voltageMv / 2000.0, 3)} V", Icons.Rounded.Speed) else null,
             Triple("Cell config", "${s.cellLabel}${if (prefs.cells == 0) " (auto)" else ""}", Icons.Rounded.BatteryChargingFull),
-            Triple("Heat level", "$heatLabel${s.tempC?.let { " · ${Calc.fmtNumber(it)}°C" } ?: ""}", Icons.Rounded.Thermostat)
+            Triple("Heat level", "$heatLabel${s.tempC?.let { " · ${Calc.fmtTempShort(it)}" } ?: ""}", Icons.Rounded.Thermostat)
         )
         GroupedContainer(elecSpecs.size, modifier = Modifier.staggeredEnter(3)) { i, shape ->
             GroupedActionTile(

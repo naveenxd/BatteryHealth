@@ -115,7 +115,7 @@ object Notifications {
     fun buildMonitorCopy(context: Context, repo: AppRepo, snap: Snapshot, prefs: Prefs): MonitorCopy {
         val now = System.currentTimeMillis()
         val level = snap.level
-        val tempText = snap.tempC?.let { String.format(Locale.US, "%.1f °C", it) }
+        val tempText = snap.tempC?.let { "${Calc.fmtNumber(Calc.toDisplayTemp(it))} ${Calc.tempUnit()}" }
 
         if (prefs.hideNotif == 1) {
             return MonitorCopy(
@@ -234,7 +234,7 @@ object Notifications {
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(0xFFE5484D.toInt())
             .setContentTitle("Battery is hot · ${Calc.fmtTemp(temp)}")
-            .setContentText("At or above your ${threshold}°C alert. Let the phone cool down.")
+            .setContentText("At or above your ${Calc.fmtTempThreshold(threshold)} alert. Let the phone cool down.")
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

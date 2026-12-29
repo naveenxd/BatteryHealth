@@ -216,7 +216,7 @@ fun ChargeScreen(
             )
             ExpandableAlertTile(
                 title = "Temperature alert",
-                subtitle = if (prefs.tempAlert) "Warn at ${prefs.tempAlertC}°C · re-arms −2°C" else "Off · tap toggle to pick limit",
+                subtitle = if (prefs.tempAlert) "Warn at ${Calc.fmtTempThreshold(prefs.tempAlertC)} · re-arms −${if (prefs.useFahrenheit) "4°F" else "2°C"}" else "Off · tap toggle to pick limit",
                 index = 1,
                 count = 2,
                 checked = prefs.tempAlert,
@@ -225,7 +225,7 @@ fun ChargeScreen(
                 value = prefs.tempAlertC.coerceIn(35, 50),
                 range = 35..50,
                 presets = listOf(38, 40, 42, 45),
-                format = { "$it°C" },
+                format = { Calc.fmtTempThreshold(it) },
                 onValueChange = { v -> prefs.tempAlertC = v; prefs.setFlag("temp_fired", false); repo.notifyPrefs() },
                 icon = Icons.Rounded.Thermostat,
                 iconBg = sem.cautionContainer,
@@ -427,7 +427,7 @@ fun DrainScreen(
                     )
                 }
                 MetricMiniPills(
-                    options = listOf("%", "W", "°C"),
+                    options = listOf("%", "W", Calc.tempUnit()),
                     selected = metricIndex,
                     onSelect = { metricIndex = it }
                 )
@@ -507,7 +507,7 @@ fun DrainScreen(
 }
 
 @Composable
-private fun MetricMiniPills(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun MetricMiniPills(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -651,7 +651,7 @@ private fun LiveChargingHero(repo: AppRepo, onClick: (() -> Unit)? = null) {
                 HeroStatChip("Current", s.currentMa?.let { "${Calc.fmtNumber(abs(it), 0)} mA" } ?: "—", ink, Modifier.weight(1f))
             }
             HeroStatChip("Voltage", s.voltageMv?.let { "${Calc.fmtNumber(it / 1000.0, 2)} V" } ?: "—", ink, Modifier.weight(1f))
-            HeroStatChip("Temp", s.tempC?.let { "${Calc.fmtNumber(it)}°C" } ?: "—", ink, Modifier.weight(1f))
+            HeroStatChip("Temp", s.tempC?.let { Calc.fmtTempShort(it) } ?: "—", ink, Modifier.weight(1f))
         }
     }
 }
