@@ -111,6 +111,34 @@ sealed class UpdateState {
     data class Error(val message: String, val info: ReleaseInfo? = null, val file: File? = null) : UpdateState()
 }
 
+internal object UpdaterLogic {
+    fun parseContentRangeTotal(header: String?): Long {
+        if (header.isNullOrBlank()) return -1L
+        val totalPart = header.substringAfter('/', "").trim()
+        return if (totalPart == "*" || totalPart.isEmpty()) -1L else totalPart.toLongOrNull() ?: -1L
+    }
+
+    fun formatBytes(bytes: Long): String = when {
+        bytes <= 0L -> ""
+        bytes >= 1_048_576L -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
+        bytes >= 1024L -> "${bytes / 1024L} KB"
+        else -> "$bytes B"
+    }
+
+    /** Returns true when [remote] is strictly newer than [local] (semver x.y.z comparison). */
+    fun isNewer(local: String, remote: String): Boolean {
+        val a = local.removePrefix("v").removePrefix("V").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val b = remote.removePrefix("v").removePrefix("V").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val n = maxOf(a.size, b.size)
+        for (i in 0 until n) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (bv != av) return bv > av
+        }
+        return false
+    }
+}
+
 object AppUpdater {
     private const val LATEST_API = "https://api.github.com/repos/naveenxd/BatteryHealth/releases/latest"
     private const val OPEN_CHECK_DEBOUNCE_MS = 3_000L
@@ -140,11 +168,8 @@ object AppUpdater {
         }
     }
 
-    internal fun parseContentRangeTotal(header: String?): Long {
-        if (header.isNullOrBlank()) return -1L
-        val totalPart = header.substringAfter('/', "").trim()
-        return if (totalPart == "*" || totalPart.isEmpty()) -1L else totalPart.toLongOrNull() ?: -1L
-    }
+    internal fun parseContentRangeTotal(header: String?): Long =
+        UpdaterLogic.parseContentRangeTotal(header)
 
     fun currentVersion(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
@@ -154,25 +179,10 @@ object AppUpdater {
         context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
     }.getOrDefault(0L)
 
-    fun formatBytes(bytes: Long): String = when {
-        bytes <= 0L -> ""
-        bytes >= 1_048_576L -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
-        bytes >= 1024L -> "${bytes / 1024L} KB"
-        else -> "$bytes B"
-    }
+    fun formatBytes(bytes: Long): String = UpdaterLogic.formatBytes(bytes)
 
     /** Returns true when [remote] is strictly newer than [local] (semver x.y.z comparison). */
-    fun isNewer(local: String, remote: String): Boolean {
-        val a = local.removePrefix("v").removePrefix("V").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-        val b = remote.removePrefix("v").removePrefix("V").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-        val n = maxOf(a.size, b.size)
-        for (i in 0 until n) {
-            val av = a.getOrElse(i) { 0 }
-            val bv = b.getOrElse(i) { 0 }
-            if (bv != av) return bv > av
-        }
-        return false
-    }
+    fun isNewer(local: String, remote: String): Boolean = UpdaterLogic.isNewer(local, remote)
 
     /** Checks for updates every time the app opens, notifies once per new tag, and opens the sheet. */
     suspend fun checkOnOpen(context: Context, prefs: Prefs, forceSheet: Boolean = false) {
