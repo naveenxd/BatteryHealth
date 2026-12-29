@@ -94,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -131,6 +132,20 @@ internal fun filterSettingsEntries(query: String, catalog: List<SettingsSearchEn
         val haystack = "${entry.title} ${entry.subtitle} ${entry.keywords}".lowercase()
         tokens.all { haystack.contains(it) }
     }
+}
+
+internal fun settingsSearchIcon(entry: SettingsSearchEntry): ImageVector = when (entry.route) {
+    "settings_appearance_top" -> if (entry.title.startsWith("Temperature")) Icons.Rounded.Thermostat else Icons.Rounded.Widgets
+    "info" -> Icons.Rounded.Memory
+    "settings_calibration" -> Icons.Rounded.BatteryStd
+    "settings_monitoring" -> Icons.Rounded.Notifications
+    "advanced" -> Icons.Rounded.Terminal
+    "settings_widgets" -> Icons.Rounded.Widgets
+    "whats_new" -> Icons.Rounded.NewReleases
+    "settings_about" -> Icons.Rounded.Info
+    "settings_diagnostics" -> Icons.Rounded.BugReport
+    "settings_maintenance" -> Icons.Rounded.RestartAlt
+    else -> Icons.Rounded.Search
 }
 
 @Composable
@@ -201,7 +216,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                         title = item.title,
                         shape = shape,
                         subtitle = item.subtitle,
-                        icon = Icons.Rounded.Search,
+                        icon = settingsSearchIcon(item),
                         onClick = {
                             if (item.route == "settings_appearance_top") searchQuery = ""
                             else open(item.route)
