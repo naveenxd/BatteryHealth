@@ -3,8 +3,8 @@
 -renamesourcefileattribute SourceFile
 
 # Preserve widget providers & no-arg constructors instantiated via reflection in WidgetUpdater
--keep public class in.xd.batteryHealth.BaseWidget { *; }
--keep public class * extends in.xd.batteryHealth.BaseWidget {
+-keep public class in.xd.batteryHealth.BaseBatteryWidget { *; }
+-keep public class * extends in.xd.batteryHealth.BaseBatteryWidget {
     public <init>();
 }
 
