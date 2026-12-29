@@ -1,0 +1,88 @@
+package `in`.xd.batteryHealth
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CalcTest {
+    @After
+    fun resetUnits() {
+        Calc.useFahrenheit = false
+    }
+
+    @Test
+    fun formatDurationHandlesZeroAndCompositeRanges() {
+        assertEquals("0 m", Calc.fmtDuration(0L))
+        assertEquals("0 m", Calc.fmtDuration(-5_000L))
+        assertEquals("45 m", Calc.fmtDuration(45L * 60_000L))
+        assertEquals("2 h", Calc.fmtDuration(120L * 60_000L))
+        assertEquals("1 h 25 m", Calc.fmtDuration(85L * 60_000L))
+    }
+
+    @Test
+    fun formatDurationCompactHandlesSubMinuteAndHours() {
+        assertEquals("0h 0m", Calc.fmtDurationCompact(0L))
+        assertEquals("0h 0m", Calc.fmtDurationCompact(30_000L))
+        assertEquals("18m", Calc.fmtDurationCompact(18L * 60_000L))
+        assertEquals("3h", Calc.fmtDurationCompact(180L * 60_000L))
+        assertEquals("2h 12m", Calc.fmtDurationCompact(132L * 60_000L))
+    }
+
+    @Test
+    fun chargingSpeedLabelsCoverAllThresholds() {
+        assertEquals("Very Slow", Calc.chargingSpeedLabel(0.5))
+        assertEquals("Slow", Calc.chargingSpeedLabel(5.0))
+        assertEquals("Standard", Calc.chargingSpeedLabel(12.0))
+        assertEquals("Fast", Calc.chargingSpeedLabel(25.0))
+        assertEquals("Very Fast", Calc.chargingSpeedLabel(45.0))
+        assertEquals("Super Fast", Calc.chargingSpeedLabel(65.0))
+    }
+
+    @Test
+    fun temperatureConversionAndFormattingRespectUnitFlag() {
+        assertEquals(25.0, Calc.toDisplayTemp(25.0, fahrenheit = false), 0.001)
+        assertEquals(77.0, Calc.toDisplayTemp(25.0, fahrenheit = true), 0.001)
+        assertEquals("°C", Calc.tempUnit(fahrenheit = false))
+        assertEquals("°F", Calc.tempUnit(fahrenheit = true))
+
+        Calc.useFahrenheit = false
+        assertEquals("40°C", Calc.fmtTempThreshold(40))
+        assertEquals("35.0°C", Calc.fmtTemp(35.0))
+        assertEquals("Not available", Calc.fmtTemp(null))
+        assertEquals("—", Calc.fmtTempShort(null))
+
+        Calc.useFahrenheit = true
+        assertEquals("104°F", Calc.fmtTempThreshold(40))
+        assertEquals("95.0°F", Calc.fmtTemp(35.0))
+        assertEquals("95.0°F", Calc.fmtTempShort(35.0))
+        assertEquals("95.0", Calc.fmtTempValue(35.0))
+    }
+
+    @Test
+    fun medianHandlesEmptyOddAndEvenLists() {
+        assertEquals(0.0, Calc.median(emptyList()), 0.0001)
+        assertEquals(10.0, Calc.median(listOf(30.0, 10.0, 5.0)), 0.0001)
+        assertEquals(15.0, Calc.median(listOf(10.0, 20.0, 30.0, 5.0)), 0.0001)
+    }
+
+    @Test
+    fun weightedMedianRejectsOutliersAndEmptySessions() {
+        assertNull(Calc.weightedMedianCapacity(emptyList()))
+        val sessions = listOf(
+            // 20->90% (+70%), endMah-startMah = 3500 => capacityMah = 5000
+            ChargeSession(start = 1000, end = 5000, startLevel = 20, endLevel = 90, startMah = 1000, endMah = 4500, peakW = 30.0, sumW = 200.0, nW = 10, maxTemp = 36.0, plug = 1),
+            // 15->95% (+80%), endMah-startMah = 4040 => capacityMah = 5050
+            ChargeSession(start = 6000, end = 9000, startLevel = 15, endLevel = 95, startMah = 750, endMah = 4790, peakW = 30.0, sumW = 200.0, nW = 10, maxTemp = 36.0, plug = 1),
+            // Outlier via boundary tracking: span 20%, delta = 1_800_000 uAh => 9000 mAh
+            ChargeSession(
+                start = 10000, end = 12000, startLevel = 50, endLevel = 70, startMah = 2500, endMah = 4300,
+                peakW = 12.0, sumW = 100.0, nW = 10, maxTemp = 33.0, plug = 2,
+                firstBoundary = 50, firstBoundaryUah = 1_000_000L, lastBoundary = 70, lastBoundaryUah = 2_800_000L
+            ),
+        )
+        val result = Calc.weightedMedianCapacity(sessions)!!
+        assertEquals(5025.0, result.first, 60.0)
+        assertEquals(2, result.second)
+    }
+}
