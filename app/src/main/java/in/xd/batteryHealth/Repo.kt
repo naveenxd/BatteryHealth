@@ -1023,7 +1023,7 @@ class AppRepo private constructor(context: Context) {
         bump()
         return if (stats.apps.isEmpty() && stats.wakelocks.isEmpty())
             "Loaded battery stats, but there is no app use since the last full charge yet."
-        else "Loaded ${stats.apps.size} apps and ${stats.wakelocks.size} wakelocks."
+        else "Loaded ${Calc.plural(stats.apps.size, "app")} and ${Calc.plural(stats.wakelocks.size, "wakelock")}."
     }
 
     fun saveAdvanced(stats: AdvancedStats, source: String) {

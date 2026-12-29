@@ -162,7 +162,7 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 value = s.chip.cycles?.toString() ?: if (repo.sessions.isNotEmpty()) Calc.fmtNumber(countedCycles, 1) else "—",
                 sub = when {
                     s.chip.cycles != null -> "${s.chip.cyclesSource ?: "Chip"} · ${Calc.fmtNumber(countedCycles, 1)} app"
-                    repo.sessions.isNotEmpty() -> "Counted across ${repo.sessions.size} charges"
+                    repo.sessions.isNotEmpty() -> "Counted across ${Calc.plural(repo.sessions.size, "charge")}"
                     else -> "Not exposed by driver"
                 },
                 modifier = Modifier.weight(1f)

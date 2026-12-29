@@ -240,7 +240,7 @@ fun ChargeScreen(
             GroupedActionTile(
                 title = "View charge history",
                 subtitle = if (repo.sessions.isEmpty()) "Sessions save automatically when you unplug"
-                else "${repo.sessions.size} saved charges & monthly totals",
+                else "${Calc.plural(repo.sessions.size, "saved charge")} & monthly totals",
                 icon = Icons.Rounded.History,
                 shape = shape,
                 onClick = { open("charge_history") }
@@ -497,7 +497,7 @@ fun DrainScreen(
             GroupedActionTile(
                 title = "View discharge history",
                 subtitle = if (repo.discharges.isEmpty()) "Unplug with Monitor on to save sessions"
-                else "${repo.discharges.size} saved discharges",
+                else Calc.plural(repo.discharges.size, "saved discharge"),
                 icon = Icons.Rounded.History,
                 shape = shape,
                 onClick = { open("use_history") }
@@ -874,7 +874,7 @@ fun TopBatteryUseScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
         AppHero {
             Text("SINCE LAST FULL CHARGE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f), letterSpacing = 1.2.sp)
             Spacer(Modifier.height(4.dp))
-            Text(if (stats.totalMah > 0) "${Calc.fmtNumber(stats.totalMah)} mAh" else "${stats.apps.size} apps", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(if (stats.totalMah > 0) "${Calc.fmtNumber(stats.totalMah)} mAh" else Calc.plural(stats.apps.size, "app"), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text("${stats.source} · ${Calc.fmtDateTime(stats.timestamp)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.74f))
         }
         Spacer(Modifier.height(10.dp))

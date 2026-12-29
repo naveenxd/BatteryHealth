@@ -414,7 +414,7 @@ fun HealthScreen(
                 )
                 showHistoryRow && idx == 1 -> GroupedActionTile(
                     title = "Health history",
-                    subtitle = "${repo.readings.size} saved full-charge readings",
+                    subtitle = Calc.plural(repo.readings.size, "saved full-charge reading"),
                     value = repo.readings.lastOrNull()?.let { "${Calc.fmtInt(it.mah)} mAh" },
                     icon = Icons.Rounded.AutoGraph,
                     shape = shape,
@@ -423,7 +423,7 @@ fun HealthScreen(
                 )
                 else -> GroupedActionTile(
                     title = "How it's measured",
-                    subtitle = if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} of ${h.methods.size} methods weighted" else "Charge counter & battery chip",
+                    subtitle = if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} of ${Calc.plural(h.methods.size, "method")} weighted" else "Charge counter & battery chip",
                     icon = Icons.Rounded.Shield,
                     shape = shape,
                     onClick = { open("how") }
@@ -690,7 +690,7 @@ fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
             onDismissRequest = { confirm = false },
             shape = RoundedCornerShape(32.dp),
             title = { Text("Clear saved readings?") },
-            text = { Text("Removes all ${readings.size} full-charge readings.") },
+            text = { Text("Removes all ${Calc.plural(readings.size, "full-charge reading")}.") },
             confirmButton = {
                 TextButton(onClick = {
                     repo.prefs.readings = ""
@@ -958,7 +958,7 @@ fun OvernightScreen(repo: AppRepo, onBack: () -> Unit) {
             val avgDeep = nights.map { it.deepSleepPct }.average()
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("Average", "${Calc.fmtNumber(avgRate)} %/h", "${nights.size} nights", Modifier.weight(1f), iconVec = Icons.Rounded.Bedtime)
+                MetricCard("Average", "${Calc.fmtNumber(avgRate)} %/h", Calc.plural(nights.size, "night"), Modifier.weight(1f), iconVec = Icons.Rounded.Bedtime)
                 MetricCard("Deep sleep", "${Calc.fmtNumber(avgDeep, 0)}%", "Avg doze share", Modifier.weight(1f), iconVec = Icons.Rounded.Schedule)
             }
             Spacer(Modifier.height(10.dp))

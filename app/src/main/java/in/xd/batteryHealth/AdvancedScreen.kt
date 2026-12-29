@@ -150,7 +150,7 @@ fun AdvancedScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             Text(
                 when {
                     liveOn -> "Reading live battery stats"
-                    stats != null -> "${stats.apps.size} apps from ${stats.source}"
+                    stats != null -> "${Calc.plural(stats.apps.size, "app")} from ${stats.source}"
                     else -> "Per-app drain & wakelocks"
                 },
                 style = MaterialTheme.typography.headlineSmall

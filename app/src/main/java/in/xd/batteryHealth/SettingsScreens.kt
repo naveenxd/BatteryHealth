@@ -1147,7 +1147,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
             prefs.capResults = "[]"; prefs.capRun = null; prefs.lifeResults = "[]"; prefs.lifeStart = 0L; prefs.brightSaved = false
             repo.reloadFromPrefs(); repo.showNotice("Tests cleared")
         },
-        Triple("Clear overnight data", "${repo.nights.size} nights") {
+        Triple("Clear overnight data", Calc.plural(repo.nights.size, "night")) {
             prefs.nights = "[]"; prefs.nightCand = null; prefs.drainStart = 0L
             repo.reloadFromPrefs(); repo.showNotice("Overnight cleared")
         },
@@ -1185,7 +1185,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                 2 -> GroupedActionTile(
                     title = "Export charges CSV",
                     shape = shape,
-                    subtitle = "${repo.sessions.size} saved charges with tags & power",
+                    subtitle = "${Calc.plural(repo.sessions.size, "saved charge")} with tags & power",
                     value = "Share",
                     icon = Icons.Rounded.TableChart,
                     onClick = {
@@ -1204,7 +1204,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                 3 -> GroupedActionTile(
                     title = "Export discharges CSV",
                     shape = shape,
-                    subtitle = "${repo.discharges.size} saved discharges & drain rates",
+                    subtitle = "${Calc.plural(repo.discharges.size, "saved discharge")} & drain rates",
                     value = "Share",
                     icon = Icons.Rounded.TableChart,
                     onClick = {
@@ -1223,7 +1223,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                 else -> GroupedActionTile(
                     title = "Export overnight CSV",
                     shape = shape,
-                    subtitle = "${repo.nights.size} saved nights & deep sleep",
+                    subtitle = "${Calc.plural(repo.nights.size, "saved night")} & deep sleep",
                     value = "Share",
                     icon = Icons.Rounded.TableChart,
                     onClick = {

@@ -273,6 +273,8 @@ object Calc {
     fun fmtTempThreshold(tempC: Int): String =
         if (useFahrenheit) "${(tempC * 9.0 / 5.0 + 32.0).roundToInt()}°F" else "${tempC}°C"
     fun fmtPct(v: Double?): String = if (v == null) "Not available" else "${fmtNumber(v)}%"
+    fun plural(count: Int, singular: String, pluralForm: String = "${singular}s"): String =
+        "$count ${if (count == 1) singular else pluralForm}"
 
     fun median(values: List<Double>): Double {
         val s = values.sorted()
@@ -344,8 +346,8 @@ object Calc {
         val sessionCountUsed = chargeWeighted?.second ?: 0
         val notes = mapOf(
             "Battery Chip" to "charge_full · direct reading",
-            "Full-Charge Readings" to "Median of ${recentReadings.size} saved readings",
-            "Charging Estimates" to "Span-weighted median ($sessionCountUsed session${if (sessionCountUsed == 1) "" else "s"}, ±6% filter)",
+            "Full-Charge Readings" to "Median of ${plural(recentReadings.size, "saved reading")}",
+            "Charging Estimates" to "Span-weighted median (${plural(sessionCountUsed, "session")}, ±6% filter)",
             "Discharge Test" to "Saved full-discharge result"
         )
 
@@ -453,11 +455,11 @@ object Calc {
             else -> "Hard On The Battery"
         }
         val habits = listOf(
-            Habit("Charging To 100%", 25.0 - to100, 25.0, "${recent.count { it.endLevel > 95 }} of ${recent.size} charges ended above 95%"),
+            Habit("Charging To 100%", 25.0 - to100, 25.0, "${recent.count { it.endLevel > 95 }} of ${plural(recent.size, "charge")} ended above 95%"),
             Habit("Time At 100%", 25.0 - timeAt100, 25.0, "Average ${fmtNumber(fullMs / 3_600_000.0 / 7.0)} h/day plugged at 100%"),
-            Habit("Heat While Charging", 20.0 - heat, 20.0, "${recent.count { it.maxTemp >= 40.0 }} of ${recent.size} charges reached ${fmtTempThreshold(40)} or more"),
-            Habit("Starting At 10% Or Less", 15.0 - lowStart, 15.0, "${recent.count { it.startLevel <= 10 }} of ${recent.size} charges started at 10% or less"),
-            Habit("Long Overnight Charging", 15.0 - overnight, 15.0, "${recent.count { s -> s.durationMs >= 3 * 3_600_000L }} of ${recent.size} charges lasted 3 h or more")
+            Habit("Heat While Charging", 20.0 - heat, 20.0, "${recent.count { it.maxTemp >= 40.0 }} of ${plural(recent.size, "charge")} reached ${fmtTempThreshold(40)} or more"),
+            Habit("Starting At 10% Or Less", 15.0 - lowStart, 15.0, "${recent.count { it.startLevel <= 10 }} of ${plural(recent.size, "charge")} started at 10% or less"),
+            Habit("Long Overnight Charging", 15.0 - overnight, 15.0, "${recent.count { s -> s.durationMs >= 3 * 3_600_000L }} of ${plural(recent.size, "charge")} lasted 3 h or more")
         )
         return CareScore(score, label, recent.size, habits)
     }

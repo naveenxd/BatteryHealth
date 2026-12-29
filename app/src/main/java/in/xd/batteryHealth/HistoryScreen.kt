@@ -369,7 +369,7 @@ fun HistoryScreen(
                             val avgRate = nights.map { it.rate }.average()
                             val avgDeep = nights.map { it.deepSleepPct }.average()
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                MetricCard("Average", "${Calc.fmtNumber(avgRate)} %/h", "${nights.size} nights", Modifier.weight(1f), iconVec = Icons.Rounded.Bedtime)
+                                MetricCard("Average", "${Calc.fmtNumber(avgRate)} %/h", Calc.plural(nights.size, "night"), Modifier.weight(1f), iconVec = Icons.Rounded.Bedtime)
                                 MetricCard("Deep sleep", "${Calc.fmtNumber(avgDeep, 0)}%", "Avg doze share", Modifier.weight(1f), iconVec = Icons.Rounded.Schedule)
                             }
                             if (nights.size >= 2) {
