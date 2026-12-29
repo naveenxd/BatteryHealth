@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.6.2] - 2026-12-29
+
+### Changed
+- **Redesigned Update & What's New bottom sheets**: replaced the monochrome slab and boxed markdown dump with a cohesive emerald tonal hero card, subtle glow accents, grouped highlight tiles with semantic icons, a full-width high-contrast update CTA, and cleaner `Later` / `Skip vX.Y.Z` actions.
+- **Cleaner release note formatting**: automatically capitalizes highlight descriptions and removes the leftover `Direct self-update` footer text.
+
 ## [v1.6.1] - 2026-12-29
 
 ### Added
