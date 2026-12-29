@@ -102,18 +102,18 @@ object AdvancedParser {
 }
 
 object AdbAccess {
-    private const val PKG = "in.xd.batteryHealth"
+    const val PKG = "in.xd.batteryHealth"
     const val DEFAULT_DENIAL = "ADB permission not granted yet."
 
-    private val GRANTS = listOf(
-        "pm grant $PKG android.permission.DUMP",
-        "pm grant $PKG android.permission.BATTERY_STATS",
-        "pm grant $PKG android.permission.INTERACT_ACROSS_USERS",
-        "pm grant $PKG android.permission.PACKAGE_USAGE_STATS",
-        "appops set $PKG GET_USAGE_STATS allow",
+    fun grantCommands(pkg: String = PKG): List<List<String>> = listOf(
+        listOf("pm", "grant", pkg, "android.permission.DUMP"),
+        listOf("pm", "grant", pkg, "android.permission.BATTERY_STATS"),
+        listOf("pm", "grant", pkg, "android.permission.INTERACT_ACROSS_USERS"),
+        listOf("pm", "grant", pkg, "android.permission.PACKAGE_USAGE_STATS"),
+        listOf("appops", "set", pkg, "GET_USAGE_STATS", "allow"),
     )
 
-    val COMMAND: String = GRANTS.joinToString("\n") { "adb shell $it" }
+    val COMMAND: String = grantCommands(PKG).joinToString("\n") { "adb shell ${it.joinToString(" ")}" }
 
     private val DENIAL_HINTS = listOf(
         "interact_across_users" to "Missing INTERACT_ACROSS_USERS permission",
@@ -123,17 +123,9 @@ object AdbAccess {
         "android.permission.dump" to "Missing DUMP permission",
     )
 
-    /** Reads batterystats through the app's own ADB-granted DUMP/BATTERY_STATS permissions. Call off the main thread. */
-    fun fetchCheckin(): Result<String> = runCatching {
-        val process = ProcessBuilder("dumpsys", "batterystats", "--checkin")
-            .redirectErrorStream(true)
-            .start()
-        val text = process.inputStream.bufferedReader().use { it.readText() }
-        val finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)
-        if (!finished) process.destroy()
+    fun validateCheckin(text: String): Result<String> = runCatching {
         val trimmed = text.trim()
         val lower = trimmed.lowercase()
-        if (!finished) error("batterystats timed out")
         if (lower.contains("permission denial") ||
             lower.contains("security exception") ||
             lower.contains("requires android.permission") ||
@@ -143,8 +135,24 @@ object AdbAccess {
             error(DENIAL_HINTS.firstOrNull { lower.contains(it.first) }?.second ?: DEFAULT_DENIAL)
         }
         if (trimmed.isBlank()) error("batterystats returned no data")
-        if (lower.contains("no baterystats") || lower.contains("unable to find battery stats")) error("batterystats service is not available")
+        if (lower.contains("no baterystats") || lower.contains("unable to find battery stats")) {
+            error("batterystats service is not available")
+        }
         text
+    }
+
+    /** Reads batterystats through the app's own ADB-granted DUMP/BATTERY_STATS permissions. Call off the main thread. */
+    fun fetchCheckin(): Result<String> = runCatching {
+        val process = ProcessBuilder("dumpsys", "batterystats", "--checkin")
+            .redirectErrorStream(true)
+            .start()
+        val text = process.inputStream.bufferedReader().use { it.readText() }
+        val finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)
+        if (!finished) {
+            process.destroy()
+            error("batterystats timed out")
+        }
+        validateCheckin(text).getOrThrow()
     }
 
     fun hasDumpAccess(): Boolean = fetchCheckin().isSuccess
