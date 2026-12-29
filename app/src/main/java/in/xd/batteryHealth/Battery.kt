@@ -450,8 +450,10 @@ object Calc {
             val startMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             val totalMin = (s.durationMs / 60000).toInt()
             val endMin = startMin + totalMin
-            // Covers 01:00–04:59 (60..299) within the last 24h span.
-            s.durationMs >= 3 * 3_600_000L && startMin <= 299 && endMin >= 60 && (startMin <= 60 || endMin >= 299)
+            // Covers 01:00–04:59 either on the start day (60..299) or after midnight (1500..1739).
+            val coversSameDay = startMin <= 299 && endMin >= 60 && (startMin <= 60 || endMin >= 299)
+            val coversNextDay = startMin <= 1739 && endMin >= 1500 && (startMin <= 1500 || endMin >= 1739)
+            s.durationMs >= 3 * 3_600_000L && (coversSameDay || coversNextDay)
         } / n * 15.0
         val safeFullMs = fullMsLast7Days.coerceAtLeast(0L)
         val timeAt100 = (safeFullMs / 3_600_000.0 / 7.0 * 6.0).coerceIn(0.0, 25.0)
