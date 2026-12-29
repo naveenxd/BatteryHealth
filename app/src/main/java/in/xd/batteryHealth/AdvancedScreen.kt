@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
@@ -28,6 +29,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,22 +44,51 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AdvancedScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val stats = repo.advancedStats
     val usage = UsageReader.hasAccess(context)
     var dumpOk by remember { mutableStateOf<Boolean?>(null) }
     var checking by remember { mutableStateOf(false) }
+    var shizukuStatus by remember { mutableStateOf(ShizukuAccess.status(context)) }
+    var shizukuBusy by remember { mutableStateOf(false) }
     var fileBusy by remember { mutableStateOf(false) }
     var nonce by remember { mutableIntStateOf(0) }
     var requestVersion by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val refreshShizuku = { shizukuStatus = ShizukuAccess.status(context) }
+        val binderReceived = Shizuku.OnBinderReceivedListener { refreshShizuku() }
+        val binderDead = Shizuku.OnBinderDeadListener { refreshShizuku() }
+        val permResult = Shizuku.OnRequestPermissionResultListener { code, _ ->
+            if (code == ShizukuAccess.REQUEST_CODE) refreshShizuku()
+        }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshShizuku()
+        }
+        runCatching { Shizuku.addBinderReceivedListenerSticky(binderReceived) }
+        runCatching { Shizuku.addBinderDeadListener(binderDead) }
+        runCatching { Shizuku.addRequestPermissionResultListener(permResult) }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        onDispose {
+            runCatching { Shizuku.removeBinderReceivedListener(binderReceived) }
+            runCatching { Shizuku.removeBinderDeadListener(binderDead) }
+            runCatching { Shizuku.removeRequestPermissionResultListener(permResult) }
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -92,14 +123,19 @@ fun AdvancedScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
 
     SubScreen(title = "Advanced Mode", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
-        val liveOn = dumpOk == true
+        val liveOn = dumpOk == true || stats?.source == "Live via Shizuku"
         AppHero(
             container = if (liveOn) batteryColors.healthyContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = if (liveOn) batteryColors.onHealthyContainer else MaterialTheme.colorScheme.onSurface
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    when { liveOn -> "ON · LIVE"; stats != null -> "IMPORTED"; else -> "OPTIONAL" },
+                    when {
+                        dumpOk == true -> "ON · LIVE"
+                        stats?.source == "Live via Shizuku" -> "ON · SHIZUKU"
+                        stats != null -> "IMPORTED"
+                        else -> "OPTIONAL"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.2.sp,
                     modifier = Modifier.weight(1f)
@@ -126,7 +162,133 @@ fun AdvancedScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             }
         }
 
-        SectionLabel("One-time ADB permission")
+        SectionLabel("Shizuku (no PC needed)")
+        val sem = batteryColors
+        AppCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(
+                    Icons.Rounded.Bolt,
+                    bg = if (shizukuStatus == ShizukuStatus.Ready) sem.healthyContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    tint = if (shizukuStatus == ShizukuStatus.Ready) sem.onHealthyContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Shizuku", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when (shizukuStatus) {
+                            ShizukuStatus.NotInstalled -> "Optional · grant or read stats without a computer"
+                            ShizukuStatus.NotRunning -> "Installed · start it via Wireless debugging"
+                            ShizukuStatus.PermissionNeeded -> "Running · allow access for Battery Health"
+                            ShizukuStatus.Ready -> "Ready · grants once or reads directly"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Pill(
+                    when (shizukuStatus) {
+                        ShizukuStatus.NotInstalled -> "Optional"
+                        ShizukuStatus.NotRunning -> "Stopped"
+                        ShizukuStatus.PermissionNeeded -> "Needs auth"
+                        ShizukuStatus.Ready -> "Ready"
+                    },
+                    container = if (shizukuStatus == ShizukuStatus.Ready) sem.healthyContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    content = if (shizukuStatus == ShizukuStatus.Ready) sem.onHealthyContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            when (shizukuStatus) {
+                ShizukuStatus.NotInstalled -> {
+                    Text(
+                        "Don't have a PC? Install Shizuku, start it with Wireless debugging, then come back here. PC ADB below still works too.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TonalButton("Get Shizuku", modifier = Modifier.fillMaxWidth(), onClick = {
+                        ShizukuAccess.openShizukuOrInstall(context)
+                    })
+                }
+                ShizukuStatus.NotRunning -> {
+                    Text(
+                        "Open Shizuku and tap Start under Wireless debugging. Once it's running, return to this screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TonalButton("Open Shizuku", modifier = Modifier.fillMaxWidth(), onClick = {
+                        ShizukuAccess.openShizukuOrInstall(context)
+                    })
+                }
+                ShizukuStatus.PermissionNeeded -> {
+                    Text(
+                        "Allow Battery Health to run the one-time permission grant (or read dumpsys directly if your ROM blocks grants).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton("Allow Shizuku access", modifier = Modifier.fillMaxWidth(), onClick = {
+                        if (!ShizukuAccess.requestPermission()) {
+                            shizukuStatus = ShizukuAccess.status(context)
+                            repo.showNotice("Shizuku isn't running right now.")
+                        }
+                    })
+                }
+                ShizukuStatus.Ready -> {
+                    Text(
+                        "Grant permissions once so live stats keep working even after Shizuku stops. If your ROM blocks grants, this automatically reads stats through Shizuku.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton(
+                        if (shizukuBusy) "Working…" else "Grant & load via Shizuku",
+                        enabled = !shizukuBusy && !checking,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            requestVersion++
+                            scope.launch {
+                                shizukuBusy = true
+                                val res = ShizukuAccess.grantAndFetch(context)
+                                shizukuBusy = false
+                                res.onSuccess { fetched ->
+                                    dumpOk = fetched.persistedGrant
+                                    val msg = repo.parseAdvanced(fetched.checkinText, fetched.sourceLabel)
+                                    repo.showNotice(
+                                        if (fetched.persistedGrant) "$msg · works without Shizuku now"
+                                        else "$msg · loaded directly via Shizuku"
+                                    )
+                                }.onFailure { err ->
+                                    repo.showNotice(err.message ?: "Shizuku helper failed.")
+                                }
+                            }
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TonalButton(
+                        if (shizukuBusy) "Reading…" else "Read stats via Shizuku only",
+                        enabled = !shizukuBusy && !checking,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            requestVersion++
+                            scope.launch {
+                                shizukuBusy = true
+                                val res = ShizukuAccess.fetchDirect(context)
+                                shizukuBusy = false
+                                res.onSuccess { text ->
+                                    val msg = repo.parseAdvanced(text, "Live via Shizuku")
+                                    repo.showNotice(msg)
+                                }.onFailure { err ->
+                                    repo.showNotice(err.message ?: "Could not read stats via Shizuku.")
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        SectionLabel("One-time ADB permission (PC)")
         AppCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(Icons.Rounded.Terminal)
