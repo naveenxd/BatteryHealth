@@ -85,6 +85,7 @@ class AppRepo private constructor(context: Context) {
     private val recentCurrents = ArrayDeque<Pair<Long, Double>>()
 
     init {
+        Calc.useFahrenheit = prefs.useFahrenheit
         recompute()
         if (prefs.activeDischarge == null) prefs.activeDischarge = null
     }
@@ -111,6 +112,61 @@ class AppRepo private constructor(context: Context) {
     fun notifyTheme() {
         themeVersion++
         prefsVersion++
+    }
+
+    fun setFahrenheit(enabled: Boolean) {
+        prefs.useFahrenheit = enabled
+        Calc.useFahrenheit = enabled
+        notifyPrefs()
+        if (prefs.monitor) runCatching { MonitorJob.refreshMonitor(appContext) }
+        runCatching { WidgetUpdater.updateAll(appContext) }
+    }
+
+    fun setWidgetTheme(mode: Int) {
+        prefs.widgetTheme = mode.coerceIn(0, 2)
+        notifyPrefs()
+        runCatching { WidgetUpdater.updateAll(appContext) }
+    }
+
+    fun customChargerTags(): List<String> = runCatching {
+        val arr = JSONArray(prefs.chargerTags)
+        (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf(String::isNotBlank) }
+    }.getOrDefault(emptyList())
+
+    fun allChargerTags(): List<String> = (DEFAULT_CHARGER_TAGS + customChargerTags()).distinct()
+
+    fun addCustomChargerTag(raw: String): String {
+        val clean = raw.trim().replace(Regex("\\s+"), " ").take(24)
+        if (clean.isEmpty()) return ""
+        val existing = customChargerTags()
+        if (DEFAULT_CHARGER_TAGS.none { it.equals(clean, ignoreCase = true) } &&
+            existing.none { it.equals(clean, ignoreCase = true) }
+        ) {
+            val next = (existing + clean).takeLast(12)
+            val arr = JSONArray()
+            next.forEach { arr.put(it) }
+            prefs.chargerTags = arr.toString()
+            notifyPrefs()
+        }
+        return clean
+    }
+
+    fun updateSessionTag(startKey: Long, tag: String) {
+        val clean = tag.trim().replace(Regex("\\s+"), " ").take(24)
+        if (clean.isNotEmpty()) addCustomChargerTag(clean)
+        val act = activeSession
+        if (act != null && act.start == startKey) {
+            saveActiveSession(act.copy(tag = clean))
+            uiVersion++
+            return
+        }
+        val idx = sessions.indexOfFirst { it.start == startKey }
+        if (idx >= 0) {
+            val updated = sessions.toMutableList()
+            updated[idx] = updated[idx].copy(tag = clean)
+            saveSessions(updated)
+            uiVersion++
+        }
     }
 
     fun diag(message: String) {
@@ -1153,6 +1209,7 @@ class AppRepo private constructor(context: Context) {
     }
 
     fun reloadFromPrefs() {
+        Calc.useFahrenheit = prefs.useFahrenheit
         readings = Reading.decode(prefs.readings)
         sessions = ChargeSession.decode(prefs.sessions)
         activeSession = prefs.activeSession?.let { runCatching { ChargeSession.fromJson(JSONObject(it)) }.getOrNull() }
@@ -1216,6 +1273,7 @@ class AppRepo private constructor(context: Context) {
     }
 
     companion object {
+        val DEFAULT_CHARGER_TAGS = listOf("Wall adapter", "Fast charger", "Power bank", "Car", "Wireless", "USB PC")
         @Volatile private var instance: AppRepo? = null
         fun get(context: Context): AppRepo {
             val existing = instance

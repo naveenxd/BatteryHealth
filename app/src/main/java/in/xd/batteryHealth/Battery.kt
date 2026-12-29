@@ -252,12 +252,26 @@ object Calc {
             else -> "${SimpleDateFormat("d MMM", Locale.US).format(Date(ts))}, $time"
         }
     }
+    @Volatile var useFahrenheit: Boolean = false
+
+    fun toDisplayTemp(tempC: Double, fahrenheit: Boolean = useFahrenheit): Double =
+        if (fahrenheit) tempC * 9.0 / 5.0 + 32.0 else tempC
+
+    fun tempUnit(fahrenheit: Boolean = useFahrenheit): String = if (fahrenheit) "°F" else "°C"
+
     fun fmtNumber(v: Double, digits: Int = 1): String = String.format(Locale.US, "%.${digits}f", v)
     fun fmtInt(v: Int): String = String.format(Locale.US, "%,d", v)
     fun fmtMah(v: Double?): String = if (v == null) "Not available" else "${fmtInt(v.roundToInt())} mAh"
     fun fmtMah(v: Int?): String = if (v == null) "Not available" else "${fmtInt(v)} mAh"
     fun fmtW(v: Double?): String = if (v == null) "Not available" else "${fmtNumber(v)} W"
-    fun fmtTemp(v: Double?): String = if (v == null) "Not available" else "${fmtNumber(v)}°C"
+    fun fmtTemp(v: Double?, digits: Int = 1): String =
+        if (v == null) "Not available" else "${fmtNumber(toDisplayTemp(v), digits)}${tempUnit()}"
+    fun fmtTempShort(v: Double?, digits: Int = 1): String =
+        if (v == null) "—" else "${fmtNumber(toDisplayTemp(v), digits)}${tempUnit()}"
+    fun fmtTempValue(v: Double?, digits: Int = 1): String =
+        if (v == null) "—" else fmtNumber(toDisplayTemp(v), digits)
+    fun fmtTempThreshold(tempC: Int): String =
+        if (useFahrenheit) "${(tempC * 9.0 / 5.0 + 32.0).roundToInt()}°F" else "${tempC}°C"
     fun fmtPct(v: Double?): String = if (v == null) "Not available" else "${fmtNumber(v)}%"
 
     fun median(values: List<Double>): Double {
@@ -441,7 +455,7 @@ object Calc {
         val habits = listOf(
             Habit("Charging To 100%", 25.0 - to100, 25.0, "${recent.count { it.endLevel > 95 }} of ${recent.size} charges ended above 95%"),
             Habit("Time At 100%", 25.0 - timeAt100, 25.0, "Average ${fmtNumber(fullMs / 3_600_000.0 / 7.0)} h/day plugged at 100%"),
-            Habit("Heat While Charging", 20.0 - heat, 20.0, "${recent.count { it.maxTemp >= 40.0 }} of ${recent.size} charges reached 40°C or more"),
+            Habit("Heat While Charging", 20.0 - heat, 20.0, "${recent.count { it.maxTemp >= 40.0 }} of ${recent.size} charges reached ${fmtTempThreshold(40)} or more"),
             Habit("Starting At 10% Or Less", 15.0 - lowStart, 15.0, "${recent.count { it.startLevel <= 10 }} of ${recent.size} charges started at 10% or less"),
             Habit("Long Overnight Charging", 15.0 - overnight, 15.0, "${recent.count { s -> s.durationMs >= 3 * 3_600_000L }} of ${recent.size} charges lasted 3 h or more")
         )

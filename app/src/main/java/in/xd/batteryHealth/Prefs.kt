@@ -41,6 +41,19 @@ class Prefs(context: Context) {
     var showNavLabels: Boolean
         get() = sp.getBoolean("show_nav_labels", true)
         set(v) = sp.edit().putBoolean("show_nav_labels", v).apply()
+    var useFahrenheit: Boolean
+        get() = sp.getBoolean("use_fahrenheit", false)
+        set(v) = sp.edit().putBoolean("use_fahrenheit", v).apply()
+    /** 0 = Follow system, 1 = Light, 2 = Dark */
+    var widgetTheme: Int
+        get() = sp.getInt("widget_theme", 0)
+        set(v) = sp.edit().putInt("widget_theme", v).apply()
+    var chargerTags: String
+        get() = sp.getString("charger_tags", "[]") ?: "[]"
+        set(v) = sp.edit().putString("charger_tags", v).apply()
+    var lastBgUpdateCheckMs: Long
+        get() = sp.getLong("last_bg_update_check_ms", 0L)
+        set(v) = sp.edit().putLong("last_bg_update_check_ms", v).apply()
     var setupDone: Boolean
         get() = sp.getBoolean("setup_done", false)
         set(v) = sp.edit().putBoolean("setup_done", v).apply()

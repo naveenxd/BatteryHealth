@@ -129,7 +129,8 @@ data class ChargeSession(
     val firstBoundaryUah: Long = 0L,
     val lastBoundary: Int = -1,
     val lastBoundaryUah: Long = 0L,
-    val chargingMs: Long = 0L
+    val chargingMs: Long = 0L,
+    val tag: String = ""
 ) {
     val durationMs: Long get() = (end - start).coerceAtLeast(0)
     val effectiveChargingMs: Long get() = if (chargingMs > 0L) chargingMs else durationMs
@@ -168,6 +169,7 @@ data class ChargeSession(
             .put("fb", firstBoundary).put("fbu", firstBoundaryUah)
             .put("lb", lastBoundary).put("lbu", lastBoundaryUah)
             .put("cm", chargingMs)
+            .also { if (tag.isNotBlank()) it.put("tag", tag.trim()) }
     }
 
     companion object {
@@ -230,7 +232,8 @@ data class ChargeSession(
                 firstBoundaryUah = o.optLong("fbu", 0L),
                 lastBoundary = o.optInt("lb", -1),
                 lastBoundaryUah = o.optLong("lbu", 0L),
-                chargingMs = o.optLong("cm", 0L)
+                chargingMs = o.optLong("cm", 0L),
+                tag = o.optString("tag", "").trim()
             )
         }
         fun encode(list: List<ChargeSession>): String {
