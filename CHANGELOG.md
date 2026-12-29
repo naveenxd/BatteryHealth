@@ -9,8 +9,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [v1.6.2] - 2026-12-29
 
 ### Changed
-- **Redesigned Update & What's New bottom sheets**: replaced the monochrome slab and boxed markdown dump with a cohesive emerald tonal hero card, subtle glow accents, grouped highlight tiles with semantic icons, a full-width high-contrast update CTA, and cleaner `Later` / `Skip vX.Y.Z` actions.
+- **Redesigned Update & What's New bottom sheets**: replaced the monochrome slab and boxed markdown dump with a cohesive emerald tonal hero card, subtle glow accents, grouped highlight tiles with semantic icons, a clean text-only full-width update button, and a joined `Later` / `Skip vX.Y.Z` split-pill pair.
 - **Cleaner release note formatting**: automatically capitalizes highlight descriptions and removes the leftover `Direct self-update` footer text.
+
+### Fixed
+- **Stuck update & download race hardening**: added monotonic download tokens so cancelling and restarting never lets a stale attempt overwrite progress or delete the new file, handled HTTP `416` resume edge cases and `Content-Range` totals, switched indeterminate chunked downloads to a live byte readout, kept `Ready` APKs cached on reopen, cleared corrupt `304` cached release JSON, abandoned failed `PackageInstaller` sessions, and auto-recovered stuck `Installing…` states on app resume (after 10s).
+- **About screen update tap**: tapping **Updates** while downloading or installing now opens the update sheet so you can view progress or cancel anytime.
+- **Health Cell widget 2×2 alignment**: stacked the capacity, rated capacity, and badge rows full-width beneath the cell art + auto-sized health % so numbers no longer clip into ellipses on narrow 2×2 launcher grids.
 
 ## [v1.6.1] - 2026-12-29
 
