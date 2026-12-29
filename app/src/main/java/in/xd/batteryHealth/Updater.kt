@@ -29,22 +29,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -863,11 +860,6 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                     is UpdateState.Error -> "Retry download"
                     else -> "Update to ${info.tag}"
                 }
-                val primaryIcon = when (st) {
-                    is UpdateState.Ready -> Icons.Rounded.SystemUpdate
-                    is UpdateState.Error -> Icons.Rounded.Refresh
-                    else -> Icons.Rounded.Download
-                }
                 Button(
                     onClick = {
                         AppUpdater.triggerAction(context, repo, scope, openSheetOnAvailable = true)
@@ -882,33 +874,48 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                         disabledContentColor = scheme.onSurfaceVariant
                     )
                 ) {
-                    Icon(primaryIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text(primaryLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
             }
 
             if (!isBusy) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    TextButton(onClick = { AppUpdater.showSheet = false }) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable { AppUpdater.showSheet = false },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
                             "Later",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface
                         )
                     }
-                    TextButton(onClick = {
-                        repo.prefs.dismissedUpdateTag = info.tag
-                        AppUpdater.showSheet = false
-                    }) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp))
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable {
+                                repo.prefs.dismissedUpdateTag = info.tag
+                                AppUpdater.showSheet = false
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
                             "Skip ${info.tag}",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
                             color = scheme.onSurfaceVariant
                         )
                     }
