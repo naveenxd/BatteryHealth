@@ -3,77 +3,89 @@
     android:layout_height="match_parent"
     android:background="@drawable/w_surface_card"
     android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="16dp">
-
-    <ImageView
-        android:layout_width="60dp"
-        android:layout_height="96dp"
-        android:contentDescription="Battery health preview"
-        android:scaleType="fitCenter"
-        android:src="@drawable/w_preview_img_cell_art" />
+    android:orientation="vertical"
+    android:padding="12dp">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:letterSpacing="0.08"
-            android:maxLines="1"
-            android:text="HEALTH"
-            android:textColor="@color/w_accent"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:layout_width="36dp"
+            android:layout_height="56dp"
+            android:contentDescription="Battery health preview"
+            android:scaleType="fitCenter"
+            android:src="@drawable/w_preview_img_cell_art" />
 
-        <TextView
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:text="92%"
-            android:textColor="@color/w_text"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:text="4,600 mAh"
-            android:textColor="@color/w_text"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.08"
+                android:maxLines="1"
+                android:text="HEALTH"
+                android:textColor="@color/w_accent"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:text="of 5,000 mAh"
-            android:textColor="@color/w_text_muted"
-            android:textSize="11sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/w_badge_pill"
-            android:maxLines="1"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:text="Like New"
-            android:textColor="@color/w_text"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:autoSizeMaxTextSize="28sp"
+                android:autoSizeMinTextSize="16sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center_vertical|start"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="92%"
+                android:textColor="@color/w_text"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:text="4,600 mAh"
+        android:textColor="@color/w_text"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:text="of 5,000 rated"
+        android:textColor="@color/w_text_muted"
+        android:textSize="10.5sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/w_badge_pill"
+        android:maxLines="1"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:text="Healthy"
+        android:textColor="@color/w_text"
+        android:textSize="10sp"
+        android:textStyle="bold" />
 </LinearLayout>
