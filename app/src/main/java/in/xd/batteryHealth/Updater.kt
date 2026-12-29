@@ -719,11 +719,11 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (st !is UpdateState.Installing || installStuck) {
-                if (installStuck && st is UpdateState.Installing) {
-                    AppUpdater.updateState = if (st.file.exists()) UpdateState.Ready(st.info, st.file)
-                    else UpdateState.Available(st.info)
-                }
+            if (st !is UpdateState.Installing) {
+                AppUpdater.showSheet = false
+            } else if (installStuck) {
+                AppUpdater.updateState = if (st.file.exists()) UpdateState.Ready(st.info, st.file)
+                else UpdateState.Available(st.info)
                 AppUpdater.showSheet = false
             }
         },
