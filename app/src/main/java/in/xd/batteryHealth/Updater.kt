@@ -15,6 +15,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,18 +24,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,9 +54,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -625,8 +631,15 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     val isBusy = st is UpdateState.Downloading || st is UpdateState.Installing
-    val releaseDateText = remember(info.publishedDate) { ChangelogParser.formatReleaseDate(info.publishedDate) }
+    val releaseDateShort = remember(info.publishedDate) {
+        ChangelogParser.formatReleaseDate(info.publishedDate)?.removePrefix("Released ")
+            ?.replaceFirstChar { it.titlecase(Locale.ROOT) }
+    }
     val sizeText = remember(info.sizeBytes) { AppUpdater.formatBytes(info.sizeBytes) }
+    val sem = batteryColors
+    val scheme = MaterialTheme.colorScheme
+    val ctaBg = sem.charging
+    val ctaFg = if (ctaBg.luminance() > 0.45f) Color(0xFF002116) else Color.White
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -634,80 +647,117 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = scheme.surfaceContainerLow,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = scheme.onSurfaceVariant.copy(alpha = 0.35f))
+        }
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(bottom = 22.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExpressiveShapeBadge(
-                    shape = PolarShape.Cookie,
-                    bgColor = MaterialTheme.colorScheme.primaryContainer,
-                    fgColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    size = 48.dp,
-                    icon = Icons.Rounded.SystemUpdate,
-                    iconFraction = 0.48f
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Update available",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+            // Emerald tonal hero card — matches the Home hero identity even on monochrome wallpapers.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                sem.healthyContainer,
+                                sem.healthyContainer.copy(alpha = 0.82f)
+                            )
+                        )
                     )
-                    Spacer(Modifier.height(2.dp))
-                    val meta = listOfNotNull(releaseDateText, sizeText.takeIf { it.isNotEmpty() }).joinToString(" · ")
-                    Text(
-                        meta.ifBlank { "Ready to download" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            ) {
+                Canvas(Modifier.matchParentSize()) {
+                    drawCircle(
+                        color = sem.charging.copy(alpha = 0.14f),
+                        radius = size.height * 0.92f,
+                        center = Offset(size.width * 0.96f, size.height * 0.16f)
+                    )
+                    drawCircle(
+                        color = sem.onHealthyContainer.copy(alpha = 0.05f),
+                        radius = size.height * 0.55f,
+                        center = Offset(size.width * 0.08f, size.height * 1.15f)
                     )
                 }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier
-                    .clip(PillShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    "v$localVer",
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    info.tag,
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Pill(
+                            text = when (st) {
+                                is UpdateState.Ready -> "READY TO INSTALL"
+                                is UpdateState.Downloading -> "DOWNLOADING"
+                                is UpdateState.Installing -> "INSTALLING"
+                                else -> "NEW UPDATE"
+                            },
+                            container = sem.onHealthyContainer.copy(alpha = 0.12f),
+                            content = sem.onHealthyContainer,
+                            leadingDot = sem.charging,
+                            dotActive = isBusy
+                        )
+                        val metaBadge = listOfNotNull(sizeText.takeIf { it.isNotEmpty() }, releaseDateShort)
+                            .joinToString(" · ")
+                        if (metaBadge.isNotBlank()) {
+                            Text(
+                                metaBadge,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = FontWeight.Medium,
+                                color = sem.onHealthyContainer.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                info.tag,
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontFamily = GoogleSansDisplay,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 36.sp,
+                                    lineHeight = 40.sp
+                                ).tabular(),
+                                color = sem.onHealthyContainer
+                            )
+                            Text(
+                                "Updating from v$localVer",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = sem.onHealthyContainer.copy(alpha = 0.78f)
+                            )
+                        }
+                        ExpressiveShapeBadge(
+                            shape = PolarShape.Cookie,
+                            bgColor = sem.charging.copy(alpha = 0.24f),
+                            fgColor = sem.onHealthyContainer,
+                            size = 56.dp,
+                            icon = Icons.Rounded.SystemUpdate,
+                            iconFraction = 0.48f
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            // Clean single-surface sectioned changelog (matches What's new page)
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "What's new",
+                    "Highlights",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 if (onOpenChangelog != null && !isBusy) {
@@ -717,128 +767,151 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                     })
                 }
             }
+
             val parsedSections = remember(info.notes) {
                 ChangelogParser.parseReleaseNotes(info.notes)
                     .ifEmpty {
                         listOf(ChangelogSection("Highlights", listOf(ChangelogItem(null, "Bug fixes and improvements."))))
                     }
             }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                ChangelogSectionsView(sections = parsedSections)
-            }
+            ChangelogHighlightsList(sections = parsedSections, maxHeight = 264.dp)
 
-            // Smooth animated progress / error status area
             val smoothProgress = smoothDownloadProgress(
                 target = if (st is UpdateState.Downloading) st.progress else 0f
             )
             val displayPct = (smoothProgress * 100f).roundToInt().coerceIn(0, 100)
             AnimatedVisibility(visible = st is UpdateState.Downloading || st is UpdateState.Installing) {
-                Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                    val text = when (st) {
-                        is UpdateState.Downloading -> {
-                            val bytes = if (st.totalBytes > 0L) {
-                                " · ${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}"
-                            } else ""
-                            "Downloading · $displayPct%$bytes"
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(sem.healthyContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (st is UpdateState.Installing) "Installing update…" else "Downloading · $displayPct%",
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = sem.onHealthyContainer
+                        )
+                        if (st is UpdateState.Downloading && st.totalBytes > 0L) {
+                            Text(
+                                "${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = sem.onHealthyContainer.copy(alpha = 0.8f)
+                            )
                         }
-                        is UpdateState.Installing -> "Installing update…"
-                        else -> ""
                     }
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.labelLarge.tabular(),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     if (st is UpdateState.Downloading) {
                         LinearWavyProgressIndicator(
                             progress = { smoothProgress },
                             modifier = Modifier.fillMaxWidth().height(10.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                            color = sem.charging,
+                            trackColor = sem.onHealthyContainer.copy(alpha = 0.16f),
                             amplitude = { 0.85f },
                             wavelength = 28.dp
                         )
                     } else {
                         LinearWavyProgressIndicator(
                             modifier = Modifier.fillMaxWidth().height(10.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.secondaryContainer
+                            color = sem.charging,
+                            trackColor = sem.onHealthyContainer.copy(alpha = 0.16f)
                         )
                     }
                 }
             }
+
             AnimatedVisibility(visible = st is UpdateState.Error) {
                 if (st is UpdateState.Error) {
-                    Text(
-                        st.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 10.dp, start = 4.dp)
-                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(sem.criticalContainer)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            st.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sem.onCriticalContainer
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (st is UpdateState.Downloading) {
-                    TonalButton(
-                        text = "Cancel",
-                        enabled = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = { AppUpdater.cancelDownload(context) }
-                    )
-                } else {
-                    TonalButton(
-                        text = "Later",
-                        enabled = st !is UpdateState.Installing,
-                        modifier = Modifier.weight(1f),
-                        onClick = { AppUpdater.showSheet = false }
-                    )
-                }
+            if (st is UpdateState.Downloading) {
+                TonalButton(
+                    text = "Cancel download",
+                    enabled = true,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    onClick = { AppUpdater.cancelDownload(context) }
+                )
+            } else {
                 val primaryLabel = when (st) {
-                    is UpdateState.Downloading -> "$displayPct%"
                     is UpdateState.Installing -> "Installing…"
-                    is UpdateState.Ready -> "Install now"
-                    is UpdateState.Error -> "Retry"
-                    else -> "Update now"
+                    is UpdateState.Ready -> "Install ${info.tag}"
+                    is UpdateState.Error -> "Retry download"
+                    else -> "Update to ${info.tag}"
                 }
-                PrimaryButton(
-                    text = primaryLabel,
-                    enabled = !isBusy,
-                    icon = if (st is UpdateState.Ready) Icons.Rounded.SystemUpdate else Icons.Rounded.Download,
-                    modifier = Modifier.weight(1.35f),
+                val primaryIcon = when (st) {
+                    is UpdateState.Ready -> Icons.Rounded.SystemUpdate
+                    is UpdateState.Error -> Icons.Rounded.Refresh
+                    else -> Icons.Rounded.Download
+                }
+                Button(
                     onClick = {
                         AppUpdater.triggerAction(context, repo, scope, openSheetOnAvailable = true)
-                    }
-                )
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = PillShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ctaBg,
+                        contentColor = ctaFg,
+                        disabledContainerColor = scheme.surfaceContainerHigh,
+                        disabledContentColor = scheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(primaryIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(primaryLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
             }
+
             if (!isBusy) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Direct self-update",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-                    SmallTextButton("Skip this version", onClick = {
+                    TextButton(onClick = { AppUpdater.showSheet = false }) {
+                        Text(
+                            "Later",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurface
+                        )
+                    }
+                    TextButton(onClick = {
                         repo.prefs.dismissedUpdateTag = info.tag
                         AppUpdater.showSheet = false
-                    })
+                    }) {
+                        Text(
+                            "Skip ${info.tag}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
