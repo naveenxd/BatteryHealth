@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.6.1] - 2026-12-29
+
+### Added
+- **Optional Shizuku support (no PC needed)**: in **Advanced Mode**, grant the one-time permissions directly via Shizuku so stats keep working even after Shizuku stops. On strict ROMs that block `pm grant`, it automatically falls back to reading `dumpsys batterystats --checkin` over a Shizuku pipe (no Binder 1 MB limit).
+- **Direct Shizuku read option**: added **Read stats via Shizuku only** for users who prefer not to change app permission grants.
+
+### Kept
+- **PC ADB command & stats file import**: both remain available alongside Shizuku in **Advanced Mode**.
+
 ## [v1.6.0] - 2026-12-29
 
 ### Added

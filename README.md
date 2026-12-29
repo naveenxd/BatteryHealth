@@ -15,7 +15,7 @@ A local-first Android battery health and usage monitor built with **Kotlin**, **
 - **Live Monitor Notification**: Dynamic numeric status-bar `%` icon, level-accented badge, live charging metrics (`W`, `Full In` ETA, `°C`), and on-battery screen-on/drain readout with Live, Quiet, and Hidden modes.
 - **Home Screen Widgets & App Shortcuts**: 5 Material 3 Expressive widgets (`Battery Pill`, `Health Cell`, `Telemetry Strip`, `Battery Dashboard`, and `Top Drain Apps`) with per-tile deep-links, instant state updates, light/dark/system theme override, tap-to-refresh, and launcher icon shortcuts (`Charge`, `Drain`, `History`, `Settings`).
 - **Backup & Export**: Local JSON backup/restore (all logs, readings, tests & preferences) plus CSV export of charge sessions under **Settings → Maintenance & data**.
-- **Advanced Mode (Optional)**: Per-app battery use and wakelocks via one-time ADB permission or local `dumpsys batterystats --checkin` file import.
+- **Advanced Mode (Optional)**: Per-app battery use and wakelocks via **Shizuku** (no PC needed — one-time grant or direct pipe read), one-time **PC ADB** permission, or local `dumpsys batterystats --checkin` file import.
 - **Themes**: Dynamic (Material You), Light, Dark, and AMOLED Black using variable `Google Sans Flex` typography and expressive spring motion.
 
 ## Build
