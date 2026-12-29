@@ -18,6 +18,16 @@
 -keep public class in.xd.batteryHealth.BootReceiver { public <init>(); }
 -keep public class in.xd.batteryHealth.UpdateInstallReceiver { public <init>(); }
 
+# Preserve Shizuku provider, Binder stubs, and UserService instantiated in privileged process
+-keep public class in.xd.batteryHealth.ShizukuShellService {
+    public <init>();
+    *;
+}
+-keep interface xd.batteryHealth.shizuku.IShizukuShellService { *; }
+-keep class xd.batteryHealth.shizuku.IShizukuShellService$** { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+
 # Ensure androidx.graphics.path native JNI bridge is preserved for Material 3 RoundedPolygon / shapes
 -keep class androidx.graphics.path.** { *; }
 -keepclassmembers class androidx.graphics.path.** { native <methods>; }
