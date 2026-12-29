@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
@@ -54,12 +55,15 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Widgets
@@ -79,7 +83,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,7 +211,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().staggeredEnter(1), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val dynamicSupported = Build.VERSION.SDK_INT >= 31
             val showAccentPicker = !prefs.dynamicColor || !dynamicSupported
-            val itemCount = 3 + if (showAccentPicker) 1 else 0
+            val itemCount = 4 + if (showAccentPicker) 1 else 0
             var idx = 0
             if (dynamicSupported) {
                 GroupedToggleTile(
@@ -243,13 +250,21 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             GroupedToggleTile(
                 title = "Bottom bar labels",
                 subtitle = if (prefs.showNavLabels) "Show tab names under icons" else "Icon-only floating pill",
-                shape = groupedItemShape(idx, itemCount),
+                shape = groupedItemShape(idx++, itemCount),
                 checked = prefs.showNavLabels,
                 onCheckedChange = {
                     prefs.showNavLabels = it
                     repo.notifyPrefs()
                 },
                 icon = Icons.AutoMirrored.Rounded.Label
+            )
+            GroupedToggleTile(
+                title = "Use Fahrenheit (°F)",
+                subtitle = if (prefs.useFahrenheit) "Showing temperatures in °F" else "Showing temperatures in °C",
+                shape = groupedItemShape(idx, itemCount),
+                checked = prefs.useFahrenheit,
+                onCheckedChange = { repo.setFahrenheit(it) },
+                icon = Icons.Rounded.Thermostat
             )
         }
 
@@ -294,7 +309,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 1 -> GroupedActionTile("Changelog", shape, subtitle = "Version history · v${AppUpdater.currentVersion(context)}", icon = Icons.Rounded.NewReleases, onClick = { open("whats_new") })
                 2 -> GroupedActionTile("About Battery Health", shape, subtitle = "v${AppUpdater.currentVersion(context)} · Updates & developer", icon = Icons.Rounded.Info, iconBg = MaterialTheme.colorScheme.primaryContainer, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, onClick = { open("settings_about") })
                 3 -> GroupedActionTile("Diagnostics & device", shape, subtitle = "${Build.MODEL} · Logs & calibration", icon = Icons.Rounded.BugReport, onClick = { open("settings_diagnostics") })
-                else -> GroupedActionTile("Maintenance & reset", shape, subtitle = "Clear data or replay setup", icon = Icons.Rounded.RestartAlt, iconBg = MaterialTheme.colorScheme.surfaceContainerHighest, iconTint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = { open("settings_maintenance") })
+                else -> GroupedActionTile("Maintenance & data", shape, subtitle = "Backup, export CSV, clear data", icon = Icons.Rounded.RestartAlt, iconBg = MaterialTheme.colorScheme.surfaceContainerHighest, iconTint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = { open("settings_maintenance") })
             }
         }
     }
@@ -597,6 +612,7 @@ fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> U
 @Composable
 fun WidgetsHelpScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val repo = remember { AppRepo.get(context) }
     val widgets = listOf(
         Triple("Battery Pill", "2×1 · Live ring gauge, status & ETA or time left", BatteryPillWidget::class.java),
         Triple("Health Cell", "2×2 · Cell gauge, 80% benchmark & mAh capacity", HealthCellWidget::class.java),
@@ -605,7 +621,40 @@ fun WidgetsHelpScreen(onBack: () -> Unit) {
         Triple("Top Drain Apps", "4×2 · Top 3 apps with share bars (Advanced Mode)", TopAppsWidget::class.java)
     )
     SubScreen(title = "Widgets", subtitle = "Material 3 Expressive · Dynamic color", onBack = onBack) {
+        repo.prefsVersion
         Spacer(Modifier.height(6.dp))
+        SectionLabel("Theme")
+        ExpressiveSegmentedTabs(
+            options = listOf("System", "Light", "Dark"),
+            selectedIndex = repo.prefs.widgetTheme.coerceIn(0, 2),
+            onSelect = {
+                repo.setWidgetTheme(it)
+                repo.showNotice(
+                    when (it) {
+                        1 -> "Widgets set to Light"
+                        2 -> "Widgets set to Dark"
+                        else -> "Widgets follow system theme"
+                    }
+                )
+            }
+        )
+        Spacer(Modifier.height(10.dp))
+        GroupedContainer(1) { _, shape ->
+            GroupedActionTile(
+                title = "Refresh widgets now",
+                subtitle = "Also updates on plug, level & heat changes",
+                value = "Sync",
+                valueColor = MaterialTheme.colorScheme.primary,
+                icon = Icons.Rounded.Refresh,
+                shape = shape,
+                onClick = {
+                    repo.tick()
+                    runCatching { WidgetUpdater.updateAll(context) }
+                    repo.showNotice("Widgets refreshed")
+                }
+            )
+        }
+        SectionLabel("Add to home screen")
         GroupedContainer(widgets.size) { i, shape ->
             val (name, desc, cls) = widgets[i]
             GroupedActionTile(
@@ -939,9 +988,52 @@ fun PhoneInfoScreen(repo: AppRepo, onBack: () -> Unit) {
 @Composable
 fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = repo.prefs
     var pending by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showResetAll by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Pair<JSONObject, BackupSummary>?>(null) }
+    var dataBusy by remember { mutableStateOf(false) }
+
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            dataBusy = true
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = BackupManager.exportJson(context, repo)
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Could not open file for writing.")
+                }
+            }
+            dataBusy = false
+            res.onSuccess { repo.showNotice("Backup saved") }
+                .onFailure { repo.showNotice(it.message ?: "Could not save backup") }
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            dataBusy = true
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("Could not read file.")
+                    BackupManager.inspectJson(text).getOrThrow()
+                }
+            }
+            dataBusy = false
+            res.onSuccess { pendingRestore = it }
+                .onFailure { repo.showNotice(it.message ?: "Invalid backup file") }
+        }
+    }
 
     val actions: List<Triple<String, String, () -> Unit>> = listOf(
         Triple("Clear full-charge readings", "${repo.readings.size} saved") { prefs.readings = ""; repo.reloadFromPrefs(); repo.showNotice("Readings cleared") },
@@ -965,8 +1057,53 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
         }
     )
 
-    SubScreen(title = "Maintenance", onBack = onBack) {
+    SubScreen(title = "Maintenance & Data", subtitle = "Backup, export CSV & reset", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
+        SectionLabel("Backup & export")
+        GroupedContainer(3) { i, shape ->
+            when (i) {
+                0 -> GroupedActionTile(
+                    title = "Save JSON backup",
+                    shape = shape,
+                    subtitle = "All logs, readings, tests & preferences",
+                    value = if (dataBusy) "Busy…" else "Save",
+                    icon = Icons.Rounded.Save,
+                    onClick = {
+                        if (!dataBusy) runCatching { saveBackupLauncher.launch(BackupManager.defaultBackupFilename()) }
+                    }
+                )
+                1 -> GroupedActionTile(
+                    title = "Restore JSON backup",
+                    shape = shape,
+                    subtitle = "Replaces saved logs with a backup file",
+                    value = "Open",
+                    icon = Icons.Rounded.Download,
+                    onClick = {
+                        if (!dataBusy) runCatching { openBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
+                    }
+                )
+                else -> GroupedActionTile(
+                    title = "Export charges CSV",
+                    shape = shape,
+                    subtitle = "${repo.sessions.size} saved charges with tags & power",
+                    value = "Share",
+                    icon = Icons.Rounded.TableChart,
+                    onClick = {
+                        if (repo.sessions.isEmpty()) {
+                            repo.showNotice("No charge sessions to export yet")
+                        } else {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportSessionsCsv(context, repo) } }
+                                res.onSuccess { file ->
+                                    runCatching { Sharing.shareFile(context, file, "text/csv", "Export charge sessions") }
+                                }.onFailure { repo.showNotice("Could not create CSV") }
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        SectionLabel("Cleanup & reset")
         GroupedContainer(actions.size + 2) { i, shape ->
             when {
                 i < actions.size -> {
@@ -977,6 +1114,28 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                 else -> GroupedActionTile("Reset all data", shape, subtitle = "Wipes history, readings & alerts", valueColor = MaterialTheme.colorScheme.error, onClick = { showResetAll = true })
             }
         }
+    }
+    if (pendingRestore != null) {
+        val (root, summary) = pendingRestore!!
+        val whenLabel = if (summary.exportedAt > 0L) " from ${Calc.fmtDateTime(summary.exportedAt)}" else ""
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null }, shape = RoundedCornerShape(32.dp),
+            title = { Text("Restore backup?") },
+            text = { Text("Restores ${summary.shortLabel()}$whenLabel. Current saved logs will be replaced.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    scope.launch {
+                        dataBusy = true
+                        val res = withContext(Dispatchers.IO) { BackupManager.restoreJson(context, repo, root) }
+                        dataBusy = false
+                        res.onSuccess { repo.showNotice("Restored ${it.shortLabel()}") }
+                            .onFailure { repo.showNotice(it.message ?: "Restore failed") }
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } }
+        )
     }
     if (pending != null) {
         AlertDialog(

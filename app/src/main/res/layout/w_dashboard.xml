@@ -95,6 +95,7 @@
             android:paddingBottom="6dp">
 
             <TextView
+                android:id="@+id/w_dash_health_k"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.06"
@@ -143,6 +144,7 @@
             android:paddingBottom="6dp">
 
             <TextView
+                android:id="@+id/w_dash_drain_k"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.06"

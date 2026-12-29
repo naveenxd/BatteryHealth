@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -22,6 +24,33 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 const val EXTRA_OPEN_ROUTE = "open_route"
+const val ACTION_REFRESH_WIDGETS = "in.xd.batteryHealth.ACTION_REFRESH_WIDGETS"
+
+private fun themedWidgetContext(context: Context, widgetTheme: Int): Context {
+    if (widgetTheme == 0) return context
+    val nightBits = if (widgetTheme == 2) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    val cfg = Configuration(context.resources.configuration)
+    cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightBits
+    return context.createConfigurationContext(cfg)
+}
+
+private fun tintBg(views: RemoteViews, id: Int, color: Int, overrideTheme: Boolean) {
+    views.setColorStateList(
+        id,
+        "setBackgroundTintList",
+        if (overrideTheme) ColorStateList.valueOf(color) else null
+    )
+}
+
+private fun refreshPendingIntent(context: Context): PendingIntent {
+    val intent = Intent(context, BatteryDashboardWidget::class.java).setAction(ACTION_REFRESH_WIDGETS)
+    return PendingIntent.getBroadcast(
+        context,
+        9001,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+}
 
 private fun routePendingIntent(context: Context, route: String): PendingIntent {
     val intent = Intent(context, MainActivity::class.java)
@@ -329,6 +358,17 @@ abstract class BaseBatteryWidget : AppWidgetProvider() {
     abstract val layoutRes: Int
     abstract fun render(context: Context, views: RemoteViews, repo: AppRepo)
 
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_REFRESH_WIDGETS) {
+            runCatching {
+                AppRepo.get(context).tick()
+                WidgetUpdater.updateAll(context)
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val repo = AppRepo.get(context)
         for (id in appWidgetIds) {
@@ -346,8 +386,9 @@ abstract class BaseBatteryWidget : AppWidgetProvider() {
     }
 
     fun buildViews(context: Context, repo: AppRepo): RemoteViews {
+        val tc = themedWidgetContext(context, repo.prefs.widgetTheme)
         val views = RemoteViews(context.packageName, layoutRes)
-        render(context, views, repo)
+        render(tc, views, repo)
         return views
     }
 }
@@ -366,6 +407,12 @@ class BatteryPillWidget : BaseBatteryWidget() {
             "setBackgroundResource",
             if (charging) R.drawable.w_surface_charging else R.drawable.w_surface_card
         )
+        tintBg(
+            views,
+            R.id.w_root,
+            context.getColor(if (charging) R.color.w_charging_bg else R.color.w_surface),
+            repo.prefs.widgetTheme != 0
+        )
         views.setTextColor(R.id.w_pill_title, titleColor)
         views.setTextColor(R.id.w_pill_sub, subColor)
         views.setImageViewBitmap(R.id.w_pill_ring, renderPillRing(context, s.level, charging))
@@ -375,7 +422,7 @@ class BatteryPillWidget : BaseBatteryWidget() {
             charging -> "Charging"
             else -> "On battery"
         }
-        val tempBit = s.tempC?.let { "${it.roundToInt()}°C" }
+        val tempBit = s.tempC?.let { Calc.fmtTempShort(it, 0) }
         val sub = when {
             charging -> {
                 val eta = Calc.chargeEtaMs(s, repo.activeSession, 100, recentSessions = repo.sessions)
@@ -410,6 +457,15 @@ class HealthCellWidget : BaseBatteryWidget() {
         val s = repo.snapshot
         val charging = s.charging && !s.full
 
+        val overrideTheme = repo.prefs.widgetTheme != 0
+        tintBg(views, R.id.w_root, context.getColor(R.color.w_surface), overrideTheme)
+        tintBg(views, R.id.w_cell_badge, context.getColor(R.color.w_badge_bg), overrideTheme)
+        views.setTextColor(R.id.w_cell_kicker, context.getColor(R.color.w_accent))
+        views.setTextColor(R.id.w_cell_pct, context.getColor(R.color.w_text))
+        views.setTextColor(R.id.w_cell_cap, context.getColor(R.color.w_text))
+        views.setTextColor(R.id.w_cell_orig, context.getColor(R.color.w_text_muted))
+        views.setTextColor(R.id.w_cell_badge, context.getColor(R.color.w_text))
+
         views.setImageViewBitmap(
             R.id.w_cell_art,
             renderHealthCell(context, h.healthPct, s.level, charging)
@@ -442,12 +498,24 @@ class TelemetryStripWidget : BaseBatteryWidget() {
     override fun render(context: Context, views: RemoteViews, repo: AppRepo) {
         val s = repo.snapshot
         val charging = s.charging && !s.full
+        val tileBg = context.getColor(R.color.w_tile)
+        val textCol = context.getColor(R.color.w_text)
+        val mutedCol = context.getColor(R.color.w_text_muted)
+        val accentCol = context.getColor(R.color.w_accent)
+
+        val overrideTheme = repo.prefs.widgetTheme != 0
 
         // Pill 1: Level -> Health tab
+        tintBg(views, R.id.w_strip_level, tileBg, overrideTheme)
+        views.setTextColor(R.id.w_strip_level_k, accentCol)
+        views.setTextColor(R.id.w_strip_level_v, textCol)
         views.setTextViewText(R.id.w_strip_level_v, s.level?.let { "$it%" } ?: "—")
         views.setOnClickPendingIntent(R.id.w_strip_level, routePendingIntent(context, "tab_health"))
 
         // Pill 2: Power -> Charge tab
+        tintBg(views, R.id.w_strip_power, tileBg, overrideTheme)
+        views.setTextColor(R.id.w_strip_power_k, mutedCol)
+        views.setTextColor(R.id.w_strip_power_v, textCol)
         val powerText = when {
             s.full -> "Full"
             s.powerW != null -> {
@@ -472,6 +540,18 @@ class TelemetryStripWidget : BaseBatteryWidget() {
                 else -> R.drawable.w_tile_inner
             }
         )
+        tintBg(
+            views,
+            R.id.w_strip_temp,
+            context.getColor(
+                when {
+                    isCrit -> R.color.w_crit_bg
+                    isHot -> R.color.w_caution_bg
+                    else -> R.color.w_tile
+                }
+            ),
+            overrideTheme
+        )
         val tempKeyColor = context.getColor(
             when {
                 isCrit -> R.color.w_crit_text
@@ -488,10 +568,13 @@ class TelemetryStripWidget : BaseBatteryWidget() {
         )
         views.setTextColor(R.id.w_strip_temp_k, tempKeyColor)
         views.setTextColor(R.id.w_strip_temp_v, tempValColor)
-        views.setTextViewText(R.id.w_strip_temp_v, temp?.let { "${Calc.fmtNumber(it, 1)}°" } ?: "—")
+        views.setTextViewText(R.id.w_strip_temp_v, temp?.let { "${Calc.fmtTempValue(it, if (Calc.useFahrenheit) 0 else 1)}°" } ?: "—")
         views.setOnClickPendingIntent(R.id.w_strip_temp, routePendingIntent(context, "temperature"))
 
         // Pill 4: Time (FULL IN when charging, LEFT when on battery)
+        tintBg(views, R.id.w_strip_time, tileBg, overrideTheme)
+        views.setTextColor(R.id.w_strip_time_k, mutedCol)
+        views.setTextColor(R.id.w_strip_time_v, textCol)
         val timeKey: String
         val timeVal: String
         val timeRoute: String
@@ -527,6 +610,29 @@ class BatteryDashboardWidget : BaseBatteryWidget() {
         val h = repo.health
         val charging = s.charging && !s.full
         val now = System.currentTimeMillis()
+        val tileBg = context.getColor(R.color.w_tile)
+        val textCol = context.getColor(R.color.w_text)
+        val mutedCol = context.getColor(R.color.w_text_muted)
+        val accentCol = context.getColor(R.color.w_accent)
+
+        val overrideTheme = repo.prefs.widgetTheme != 0
+        tintBg(views, R.id.w_root, context.getColor(R.color.w_surface), overrideTheme)
+        tintBg(views, R.id.w_dash_tile_health, tileBg, overrideTheme)
+        tintBg(views, R.id.w_dash_tile_drain, tileBg, overrideTheme)
+        tintBg(views, R.id.w_dash_tile_smart, tileBg, overrideTheme)
+        views.setTextColor(R.id.w_dash_pct, textCol)
+        views.setTextColor(R.id.w_dash_status, textCol)
+        views.setTextColor(R.id.w_dash_meta, mutedCol)
+        views.setTextColor(R.id.w_dash_time, mutedCol)
+        views.setTextColor(R.id.w_dash_health_k, accentCol)
+        views.setTextColor(R.id.w_dash_health_v, textCol)
+        views.setTextColor(R.id.w_dash_health_s, mutedCol)
+        views.setTextColor(R.id.w_dash_drain_k, mutedCol)
+        views.setTextColor(R.id.w_dash_drain_v, textCol)
+        views.setTextColor(R.id.w_dash_drain_s, mutedCol)
+        views.setTextColor(R.id.w_dash_smart_k, mutedCol)
+        views.setTextColor(R.id.w_dash_smart_v, textCol)
+        views.setTextColor(R.id.w_dash_smart_s, mutedCol)
 
         views.setTextViewText(R.id.w_dash_pct, s.level?.let { "$it%" } ?: "—")
         val statusText = when {
@@ -539,11 +645,12 @@ class BatteryDashboardWidget : BaseBatteryWidget() {
         }
         views.setTextViewText(R.id.w_dash_status, statusText)
         val meta = listOfNotNull(
-            s.tempC?.let { "${Calc.fmtNumber(it)}°C" },
+            s.tempC?.let { Calc.fmtTempShort(it) },
             s.voltageMv?.let { "${Calc.fmtNumber(it / 1000.0, 2)} V" }
         ).joinToString(" · ").ifEmpty { s.plugLabel }
         views.setTextViewText(R.id.w_dash_meta, meta)
         views.setTextViewText(R.id.w_dash_time, Calc.fmtTime(s.ts))
+        views.setOnClickPendingIntent(R.id.w_dash_time, refreshPendingIntent(context))
         views.setImageViewBitmap(R.id.w_dash_bar, renderDashBar(context, s.level ?: 0, charging))
 
         views.setOnClickPendingIntent(
@@ -604,6 +711,22 @@ class TopAppsWidget : BaseBatteryWidget() {
         val nameIds = intArrayOf(R.id.w_app_name_1, R.id.w_app_name_2, R.id.w_app_name_3)
         val barIds = intArrayOf(R.id.w_app_bar_1, R.id.w_app_bar_2, R.id.w_app_bar_3)
         val valIds = intArrayOf(R.id.w_app_val_1, R.id.w_app_val_2, R.id.w_app_val_3)
+
+        val textCol = context.getColor(R.color.w_text)
+        val mutedCol = context.getColor(R.color.w_text_muted)
+        val accentCol = context.getColor(R.color.w_accent)
+        val overrideTheme = repo.prefs.widgetTheme != 0
+        tintBg(views, R.id.w_root, context.getColor(R.color.w_surface), overrideTheme)
+        tintBg(views, R.id.w_apps_meta, context.getColor(R.color.w_badge_bg), overrideTheme)
+        views.setTextColor(R.id.w_apps_kicker, accentCol)
+        views.setTextColor(R.id.w_apps_meta, textCol)
+        views.setTextColor(R.id.w_apps_empty, mutedCol)
+        views.setTextColor(R.id.w_apps_footer, mutedCol)
+        views.setTextColor(R.id.w_apps_cta, accentCol)
+        for (i in 0..2) {
+            views.setTextColor(nameIds[i], textCol)
+            views.setTextColor(valIds[i], mutedCol)
+        }
 
         if (apps.isEmpty()) {
             views.setTextViewText(R.id.w_apps_meta, "Off")
