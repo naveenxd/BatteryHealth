@@ -1,0 +1,54 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="charge"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_charge"
+        android:shortcutShortLabel="@string/sc_charge_short"
+        android:shortcutLongLabel="@string/sc_charge_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="in.xd.batteryHealth"
+            android:targetClass="in.xd.batteryHealth.MainActivity">
+            <extra android:name="open_route" android:value="tab_charging" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="drain"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_drain"
+        android:shortcutShortLabel="@string/sc_drain_short"
+        android:shortcutLongLabel="@string/sc_drain_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="in.xd.batteryHealth"
+            android:targetClass="in.xd.batteryHealth.MainActivity">
+            <extra android:name="open_route" android:value="tab_discharging" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="history"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_history"
+        android:shortcutShortLabel="@string/sc_history_short"
+        android:shortcutLongLabel="@string/sc_history_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="in.xd.batteryHealth"
+            android:targetClass="in.xd.batteryHealth.MainActivity">
+            <extra android:name="open_route" android:value="tab_history" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_settings"
+        android:shortcutShortLabel="@string/sc_settings_short"
+        android:shortcutLongLabel="@string/sc_settings_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="in.xd.batteryHealth"
+            android:targetClass="in.xd.batteryHealth.MainActivity">
+            <extra android:name="open_route" android:value="settings" />
+        </intent>
+    </shortcut>
+</shortcuts>
