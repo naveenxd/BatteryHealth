@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +42,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Smartphone
@@ -73,6 +74,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,6 +103,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+internal data class SettingsSearchEntry(
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val route: String
+)
+
+internal fun settingsSearchCatalog(): List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry("Theme & appearance", "System, Light, Dark, Dynamic color, AMOLED, accent", "theme dark light amoled black wallpaper dynamic color accent bottom bar labels", "settings_appearance_top"),
+    SettingsSearchEntry("Temperature unit (°C / °F)", "Switch between Celsius and Fahrenheit across screens", "fahrenheit celsius temp unit degrees", "settings_appearance_top"),
+    SettingsSearchEntry("Hardware & chip info", "Fuel gauge, voltage, current & specs", "hardware chip gauge voltage current specs model", "info"),
+    SettingsSearchEntry("Calibration & inputs", "Capacity, Settings % & charge limit hint", "calibration design capacity mah settings pct charge limit cells dual single", "settings_calibration"),
+    SettingsSearchEntry("Monitoring & overnight", "Style, usage access & night detection", "monitor background notification live quiet hidden usage access overnight sleep", "settings_monitoring"),
+    SettingsSearchEntry("Advanced Mode", "Per-app drain via Shizuku, ADB, or file", "advanced adb shizuku batterystats dumpsys wakelocks apps permission", "advanced"),
+    SettingsSearchEntry("Home screen widgets", "5 Material 3 Expressive widgets & theme", "widget pill health cell strip dashboard top apps theme light dark refresh", "settings_widgets"),
+    SettingsSearchEntry("Changelog", "Version history & release notes", "changelog whats new release notes history", "whats_new"),
+    SettingsSearchEntry("About Battery Health", "Updates, version & developer info", "about version update github release download developer", "settings_about"),
+    SettingsSearchEntry("Diagnostics & device", "Logs, device info & calibration checks", "diagnostics logs device model debug bug", "settings_diagnostics"),
+    SettingsSearchEntry("Maintenance & data", "Backup JSON, restore, export CSV & reset", "maintenance backup restore json export csv charges discharges overnight clear reset", "settings_maintenance"),
+)
+
+internal fun filterSettingsEntries(query: String, catalog: List<SettingsSearchEntry> = settingsSearchCatalog()): List<SettingsSearchEntry> {
+    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return emptyList()
+    return catalog.filter { entry ->
+        val haystack = "${entry.title} ${entry.subtitle} ${entry.keywords}".lowercase()
+        tokens.all { haystack.contains(it) }
+    }
+}
+
 @Composable
 fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     repo.prefsVersion
@@ -110,9 +142,75 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     val s = repo.snapshot
     val systemDark = isSystemInDarkTheme()
     val effectiveDark = when (prefs.themeMode) { 1 -> false; 2 -> true; else -> systemDark }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searching = searchQuery.isNotBlank()
+    val searchResults = remember(searchQuery) { filterSettingsEntries(searchQuery) }
 
     SubScreen(title = "Settings", subtitle = "On-device · local-first", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search settings, backup, Shizuku…", style = MaterialTheme.typography.bodyMedium) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { searchQuery = "" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else null,
+            singleLine = true,
+            shape = PillShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            ),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        )
+
+        if (searching) {
+            SectionLabel(if (searchResults.isEmpty()) "No matches" else "${searchResults.size} ${if (searchResults.size == 1) "match" else "matches"}")
+            if (searchResults.isEmpty()) {
+                AppCard(color = MaterialTheme.colorScheme.surfaceContainerLow, padding = PaddingValues(18.dp)) {
+                    Text(
+                        "No settings found for \"${searchQuery.trim()}\"",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Try searching for theme, Shizuku, backup, CSV, widgets, or updates.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                GroupedContainer(searchResults.size) { i, shape ->
+                    val item = searchResults[i]
+                    GroupedActionTile(
+                        title = item.title,
+                        shape = shape,
+                        subtitle = item.subtitle,
+                        icon = Icons.Rounded.Search,
+                        onClick = {
+                            if (item.route == "settings_appearance_top") searchQuery = ""
+                            else open(item.route)
+                        }
+                    )
+                }
+            }
+            return@SubScreen
+        }
 
         // Redesigned Monitor Status Hero Banner
         val usageOk = remember(repo.uiVersion) { UsageReader.hasAccess(context) }
@@ -1062,7 +1160,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
     SubScreen(title = "Maintenance & Data", subtitle = "Backup, export CSV & reset", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
         SectionLabel("Backup & export")
-        GroupedContainer(3) { i, shape ->
+        GroupedContainer(5) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile(
                     title = "Save JSON backup",
@@ -1084,7 +1182,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                         if (!dataBusy) runCatching { openBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
                     }
                 )
-                else -> GroupedActionTile(
+                2 -> GroupedActionTile(
                     title = "Export charges CSV",
                     shape = shape,
                     subtitle = "${repo.sessions.size} saved charges with tags & power",
@@ -1098,6 +1196,44 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                                 val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportSessionsCsv(context, repo) } }
                                 res.onSuccess { file ->
                                     runCatching { Sharing.shareFile(context, file, "text/csv", "Export charge sessions") }
+                                }.onFailure { repo.showNotice("Could not create CSV") }
+                            }
+                        }
+                    }
+                )
+                3 -> GroupedActionTile(
+                    title = "Export discharges CSV",
+                    shape = shape,
+                    subtitle = "${repo.discharges.size} saved discharges & drain rates",
+                    value = "Share",
+                    icon = Icons.Rounded.TableChart,
+                    onClick = {
+                        if (repo.discharges.isEmpty()) {
+                            repo.showNotice("No discharge sessions to export yet")
+                        } else {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportDischargesCsv(context, repo) } }
+                                res.onSuccess { file ->
+                                    runCatching { Sharing.shareFile(context, file, "text/csv", "Export discharge history") }
+                                }.onFailure { repo.showNotice("Could not create CSV") }
+                            }
+                        }
+                    }
+                )
+                else -> GroupedActionTile(
+                    title = "Export overnight CSV",
+                    shape = shape,
+                    subtitle = "${repo.nights.size} saved nights & deep sleep",
+                    value = "Share",
+                    icon = Icons.Rounded.TableChart,
+                    onClick = {
+                        if (repo.nights.isEmpty()) {
+                            repo.showNotice("No overnight records to export yet")
+                        } else {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportNightsCsv(context, repo) } }
+                                res.onSuccess { file ->
+                                    runCatching { Sharing.shareFile(context, file, "text/csv", "Export overnight drain") }
                                 }.onFailure { repo.showNotice("Could not create CSV") }
                             }
                         }
