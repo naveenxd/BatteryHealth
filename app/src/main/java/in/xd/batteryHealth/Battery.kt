@@ -421,6 +421,21 @@ object Calc {
     }
 
     fun careScore(sessions: List<ChargeSession>, prefs: Prefs, now: Long = System.currentTimeMillis()): CareScore {
+        // Plugged at 100% over last 7 days, accumulated by the monitor.
+        var fullMs = 0L
+        val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+        for (i in 0 until 7) {
+            val c = Calendar.getInstance().apply { timeInMillis = now - i * 86_400_000L }
+            fullMs += prefs.getLong("full_ms_${dayFmt.format(c.time)}", 0L)
+        }
+        return careScoreCore(sessions, fullMs, now)
+    }
+
+    internal fun careScoreCore(
+        sessions: List<ChargeSession>,
+        fullMsLast7Days: Long,
+        now: Long = System.currentTimeMillis()
+    ): CareScore {
         val windowStart = now - 14L * 86_400_000L
         val recent = sessions.filter { it.end in windowStart..now }
         if (recent.size < 3) {
@@ -438,14 +453,8 @@ object Calc {
             // Covers 01:00–04:59 (60..299) within the last 24h span.
             s.durationMs >= 3 * 3_600_000L && startMin <= 299 && endMin >= 60 && (startMin <= 60 || endMin >= 299)
         } / n * 15.0
-        // Plugged at 100% over last 7 days, accumulated by the monitor.
-        var fullMs = 0L
-        val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
-        for (i in 0 until 7) {
-            val c = Calendar.getInstance().apply { timeInMillis = now - i * 86_400_000L }
-            fullMs += prefs.getLong("full_ms_${dayFmt.format(c.time)}", 0L)
-        }
-        val timeAt100 = (fullMs / 3_600_000.0 / 7.0 * 6.0).coerceIn(0.0, 25.0)
+        val safeFullMs = fullMsLast7Days.coerceAtLeast(0L)
+        val timeAt100 = (safeFullMs / 3_600_000.0 / 7.0 * 6.0).coerceIn(0.0, 25.0)
         val totalDeduction = to100 + timeAt100 + heat + lowStart + overnight
         val score = (100.0 - totalDeduction).coerceIn(0.0, 100.0).roundToInt()
         val label = when {
@@ -456,7 +465,7 @@ object Calc {
         }
         val habits = listOf(
             Habit("Charging To 100%", 25.0 - to100, 25.0, "${recent.count { it.endLevel > 95 }} of ${plural(recent.size, "charge")} ended above 95%"),
-            Habit("Time At 100%", 25.0 - timeAt100, 25.0, "Average ${fmtNumber(fullMs / 3_600_000.0 / 7.0)} h/day plugged at 100%"),
+            Habit("Time At 100%", 25.0 - timeAt100, 25.0, "Average ${fmtNumber(safeFullMs / 3_600_000.0 / 7.0)} h/day plugged at 100%"),
             Habit("Heat While Charging", 20.0 - heat, 20.0, "${recent.count { it.maxTemp >= 40.0 }} of ${plural(recent.size, "charge")} reached ${fmtTempThreshold(40)} or more"),
             Habit("Starting At 10% Or Less", 15.0 - lowStart, 15.0, "${recent.count { it.startLevel <= 10 }} of ${plural(recent.size, "charge")} started at 10% or less"),
             Habit("Long Overnight Charging", 15.0 - overnight, 15.0, "${recent.count { s -> s.durationMs >= 3 * 3_600_000L }} of ${plural(recent.size, "charge")} lasted 3 h or more")
@@ -484,7 +493,6 @@ object Calc {
             val last = sorted.last()
             val spanMs = last.ts - first.ts
             if (spanMs > 14L * 86_400_000L) {
-                val firstHealth = first.mah * 100.0 / (last.mah.coerceAtLeast(1)) // placeholder; regression uses health slope
                 // Linear regression of reading mAh over time (days) to see capacity drop.
                 val x0 = first.ts
                 val xs = sorted.map { (it.ts - x0) / 86_400_000.0 }
