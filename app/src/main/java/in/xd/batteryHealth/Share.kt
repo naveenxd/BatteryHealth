@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,6 +14,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -47,16 +50,56 @@ object Sharing {
     fun createHealthCard(context: Context, repo: AppRepo): File? {
         val h = repo.health
         val s = repo.snapshot
+        val p = repo.prefs
+        val care = repo.care
+        val wear = repo.wear
         if (h.healthPct == null) return null
+
+        val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val isDark = when (p.themeMode) {
+            1 -> false
+            2 -> true
+            else -> systemDark
+        }
+        val amoled = isDark && p.amoledDark
+        val preset = AccentPreset.fromId(p.accentPreset)
+        val accent = if (p.dynamicColor && Build.VERSION.SDK_INT >= 31) {
+            runCatching {
+                context.getColor(if (isDark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
+            }.getOrElse { preset.swatch.toArgb() }
+        } else {
+            when (preset) {
+                AccentPreset.Sapphire -> if (isDark) Color.rgb(175, 198, 255) else Color.rgb(35, 91, 199)
+                AccentPreset.Indigo -> if (isDark) Color.rgb(194, 192, 255) else Color.rgb(83, 74, 224)
+                AccentPreset.Coral -> if (isDark) Color.rgb(255, 180, 163) else Color.rgb(184, 69, 49)
+                AccentPreset.Amber -> if (isDark) Color.rgb(255, 186, 92) else Color.rgb(155, 95, 0)
+                AccentPreset.Teal -> if (isDark) Color.rgb(122, 216, 202) else Color.rgb(0, 106, 96)
+            }
+        }
+
+        val bgTop = when {
+            amoled -> Color.BLACK
+            isDark -> Color.rgb(13, 17, 26)
+            else -> Color.rgb(245, 247, 252)
+        }
+        val bgBottom = when {
+            amoled -> Color.rgb(8, 10, 14)
+            isDark -> Color.rgb(20, 25, 35)
+            else -> Color.rgb(232, 237, 246)
+        }
+        val cardFill = when {
+            amoled -> Color.rgb(14, 16, 21)
+            isDark -> Color.rgb(26, 31, 43)
+            else -> Color.WHITE
+        }
+        val ink = if (isDark) Color.rgb(228, 233, 242) else Color.rgb(20, 24, 33)
+        val muted = if (isDark) Color.rgb(165, 174, 192) else Color.rgb(82, 91, 108)
+        val trackColor = if (isDark) Color.argb(46, 255, 255, 255) else Color.argb(28, 20, 24, 33)
+
         val w = 1080
-        val height = 1350
+        val height = 1420
         val bmp = Bitmap.createBitmap(w, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val accent = try { context.getColor(android.R.color.system_accent1_200) } catch (_: Throwable) { Color.rgb(119, 218, 191) }
-        val bgTop = Color.rgb(12, 20, 17)
-        val bgBottom = Color.rgb(22, 34, 30)
-        val white = Color.rgb(232, 240, 236)
-        val muted = Color.rgb(166, 184, 176)
 
         c.drawPaint(Paint().apply {
             shader = LinearGradient(0f, 0f, w.toFloat(), height.toFloat(), bgTop, bgBottom, Shader.TileMode.CLAMP)
@@ -66,7 +109,7 @@ object Sharing {
         c.drawRoundRect(
             RectF(56f, 56f, w - 56f, height - 56f),
             76f, 76f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(24, 36, 32) }
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cardFill }
         )
 
         fun paint(size: Float, color: Int, bold: Boolean = false): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -75,16 +118,16 @@ object Sharing {
             typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
         }
 
-        c.drawText("BATTERY HEALTH", 120f, 168f, paint(30f, accent, true))
-        c.drawText("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", 120f, 224f, paint(36f, muted))
+        c.drawText("BATTERY HEALTH", 120f, 166f, paint(30f, accent, true))
+        c.drawText("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", 120f, 222f, paint(36f, muted))
 
         // Expressive arc gauge
         val cx = w / 2f
-        val cy = 505f
-        val r = 200f
+        val cy = 490f
+        val r = 196f
         val arcRect = RectF(cx - r, cy - r, cx + r, cy + r)
         c.drawArc(arcRect, 135f, 270f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(46, 255, 255, 255)
+            color = trackColor
             style = Paint.Style.STROKE
             strokeWidth = 34f
             strokeCap = Paint.Cap.ROUND
@@ -97,27 +140,41 @@ object Sharing {
             strokeCap = Paint.Cap.ROUND
         })
         val pctText = "${h.healthPct.roundToInt()}%"
-        val pctPaint = paint(124f, white, true).apply { textAlign = Paint.Align.CENTER }
+        val pctPaint = paint(124f, ink, true).apply { textAlign = Paint.Align.CENTER }
         c.drawText(pctText, cx, cy + 36f, pctPaint)
         val subPaint = paint(34f, muted).apply { textAlign = Paint.Align.CENTER }
         c.drawText(if (h.direct) "Direct · 100%" else if (h.estimate) "Estimated" else "Combined", cx, cy + 92f, subPaint)
 
         val capStr = "${Calc.fmtInt(h.capacityInt ?: 0)} of ${Calc.fmtInt(h.originalMah?.roundToInt() ?: 0)} mAh"
-        c.drawText(capStr, cx, 800f, paint(52f, white, true).apply { textAlign = Paint.Align.CENTER })
+        c.drawText(capStr, cx, 780f, paint(50f, ink, true).apply { textAlign = Paint.Align.CENTER })
 
-        var y = 920f
-        fun row(label: String, value: String) {
-            c.drawText(label, 120f, y, paint(34f, muted))
-            val p = paint(36f, white, true)
-            c.drawText(value, w - 120f - p.measureText(value), y, p)
-            y += 74f
+        val rows = buildList {
+            add("Confidence" to h.confidence.ifBlank { if (h.direct) "Measured at 100%" else "Estimated" })
+            add("Cycles reported" to (s.chip.cycles?.toString() ?: "Not reported"))
+            care.score?.let { add("Care score" to "$it/100 · ${care.label}") }
+            if (wear.available) {
+                val wearVal = when {
+                    wear.cycleBased && wear.cyclesTo80 != null -> "~${wear.cyclesTo80.roundToInt()} cycles to 80%"
+                    !wear.cycleBased && wear.monthsTo80 != null -> "~${Calc.fmtNumber(wear.monthsTo80, 0)} mo to 80%"
+                    wear.cycleBased && wear.lostPer100 != null -> "${Calc.fmtNumber(wear.lostPer100)}%/100 cyc"
+                    wear.lostPerMonth != null -> "${Calc.fmtNumber(wear.lostPerMonth)}%/month"
+                    else -> null
+                }
+                wearVal?.let { add("Wear estimate" to it) }
+            }
+            add("Temperature" to Calc.fmtTemp(s.tempC))
+            add("Methods" to if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} weighted" else "Charge counter")
+        }.take(6)
+
+        var y = 890f
+        rows.forEach { (label, value) ->
+            c.drawText(label, 120f, y, paint(33f, muted))
+            val pVal = paint(35f, ink, true)
+            c.drawText(value, w - 120f - pVal.measureText(value), y, pVal)
+            y += 70f
         }
-        row("Confidence", h.confidence.ifBlank { if (h.direct) "Measured at 100%" else "Estimated" })
-        row("Cycles reported", s.chip.cycles?.toString() ?: "Not reported")
-        row("Level now", s.level?.let { "$it%" } ?: "—")
-        row("Methods", if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} weighted" else "Charge counter")
 
-        c.drawText("Measured on-device · ${SimpleDateFormat("d MMM yyyy", Locale.US).format(Date())}", 120f, height - 118f, paint(28f, muted))
+        c.drawText("Measured on-device · ${SimpleDateFormat("d MMM yyyy", Locale.US).format(Date())}", 120f, height - 112f, paint(28f, muted))
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val f = File(dir, "battery-health-card.png")
         return try {
