@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppUpdater.onHostResume()
         val repo = AppRepo.get(applicationContext)
         repo.tick()
         if (repo.prefs.monitor) {

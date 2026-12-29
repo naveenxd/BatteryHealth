@@ -636,23 +636,34 @@ private fun VersionChangelogCard(
                 when (updateState) {
                     is UpdateState.Downloading -> {
                         val smoothP = smoothDownloadProgress(updateState.progress)
-                        val bytes = if (updateState.totalBytes > 0L) {
-                            " · ${AppUpdater.formatBytes(updateState.downloadedBytes)} / ${AppUpdater.formatBytes(updateState.totalBytes)}"
-                        } else ""
+                        val label = if (updateState.totalBytes > 0L) {
+                            "Downloading · ${(smoothP * 100f).roundToInt().coerceIn(0, 100)}% · ${AppUpdater.formatBytes(updateState.downloadedBytes)} / ${AppUpdater.formatBytes(updateState.totalBytes)}"
+                        } else {
+                            val b = AppUpdater.formatBytes(updateState.downloadedBytes)
+                            if (b.isNotEmpty()) "Downloading · $b" else "Downloading…"
+                        }
                         Text(
-                            "Downloading · ${(smoothP * 100f).roundToInt().coerceIn(0, 100)}%$bytes",
+                            label,
                             style = MaterialTheme.typography.labelLarge.tabular(),
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(6.dp))
-                        LinearWavyProgressIndicator(
-                            progress = { smoothP },
-                            modifier = Modifier.fillMaxWidth().height(10.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            amplitude = { 0.85f },
-                            wavelength = 28.dp
-                        )
+                        if (updateState.totalBytes > 0L) {
+                            LinearWavyProgressIndicator(
+                                progress = { smoothP },
+                                modifier = Modifier.fillMaxWidth().height(10.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                amplitude = { 0.85f },
+                                wavelength = 28.dp
+                            )
+                        } else {
+                            LinearWavyProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().height(10.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
+                        }
                     }
                     is UpdateState.Installing -> {
                         Text(

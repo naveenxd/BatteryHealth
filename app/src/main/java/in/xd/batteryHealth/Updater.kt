@@ -77,6 +77,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 data class ReleaseInfo(
@@ -102,15 +103,21 @@ sealed class UpdateState {
         val totalBytes: Long = info.sizeBytes
     ) : UpdateState()
     data class Ready(val info: ReleaseInfo, val file: File) : UpdateState()
-    data class Installing(val info: ReleaseInfo, val file: File) : UpdateState()
+    data class Installing(
+        val info: ReleaseInfo,
+        val file: File,
+        val startedAtMs: Long = System.currentTimeMillis()
+    ) : UpdateState()
     data class Error(val message: String, val info: ReleaseInfo? = null, val file: File? = null) : UpdateState()
 }
 
 object AppUpdater {
     private const val LATEST_API = "https://api.github.com/repos/naveenxd/BatteryHealth/releases/latest"
     private const val OPEN_CHECK_DEBOUNCE_MS = 3_000L
+    private const val INSTALL_STUCK_TIMEOUT_MS = 10_000L
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val downloadToken = AtomicLong(0L)
     private var activeDownloadJob: Job? = null
     @Volatile
     private var activeConn: HttpURLConnection? = null
@@ -119,9 +126,25 @@ object AppUpdater {
     var showSheet by mutableStateOf(false)
     var showWhatsNewSheet by mutableStateOf(false)
     var pendingForceSheet by mutableStateOf(false)
+    @Volatile
     var lastCheckedInfo: ReleaseInfo? = null
         private set
     private var lastCheckAttemptMs = 0L
+
+    /** Recovers automatically if the user dismissed the system installer or an OEM ROM dropped the callback. */
+    fun onHostResume() {
+        val st = updateState
+        if (st is UpdateState.Installing && System.currentTimeMillis() - st.startedAtMs >= INSTALL_STUCK_TIMEOUT_MS) {
+            updateState = if (st.file.exists()) UpdateState.Ready(st.info, st.file)
+            else UpdateState.Available(st.info)
+        }
+    }
+
+    internal fun parseContentRangeTotal(header: String?): Long {
+        if (header.isNullOrBlank()) return -1L
+        val totalPart = header.substringAfter('/', "").trim()
+        return if (totalPart == "*" || totalPart.isEmpty()) -1L else totalPart.toLongOrNull() ?: -1L
+    }
 
     fun currentVersion(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
@@ -166,7 +189,11 @@ object AppUpdater {
         prefs.lastUpdateCheckMs = now
         val result = checkForUpdate(context)
         if (result is UpdateState.Available) {
-            updateState = result
+            val cur = updateState
+            val keepReady = cur is UpdateState.Ready && cur.info.tag == result.info.tag && cur.file.exists()
+            if (!keepReady) {
+                updateState = result
+            }
             lastCheckedInfo = result.info
             if (result.info.tag != prefs.notifiedUpdateTag) {
                 prefs.notifiedUpdateTag = result.info.tag
@@ -225,40 +252,54 @@ object AppUpdater {
 
     suspend fun checkForUpdate(context: Context): UpdateState = withContext(Dispatchers.IO) {
         val prefs = AppRepo.get(context).prefs
-        runCatching {
-            val conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 12_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "BatteryHealth/${currentVersion(context)}")
-                if (prefs.updateEtag.isNotBlank() && prefs.updateCachedJson.isNotBlank()) {
-                    setRequestProperty("If-None-Match", prefs.updateEtag)
+        for (attempt in 0..1) {
+            var conn: HttpURLConnection? = null
+            val res: UpdateState? = try {
+                conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10_000
+                    readTimeout = 12_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "BatteryHealth/${currentVersion(context)}")
+                    if (attempt == 0 && prefs.updateEtag.isNotBlank() && prefs.updateCachedJson.isNotBlank()) {
+                        setRequestProperty("If-None-Match", prefs.updateEtag)
+                    }
                 }
+                val code = conn.responseCode
+                if (code == HttpURLConnection.HTTP_NOT_MODIFIED && prefs.updateCachedJson.isNotBlank()) {
+                    val cached = runCatching { parseReleaseJson(context, prefs.updateCachedJson) }
+                        .getOrElse { UpdateState.Error("Cached release info was invalid.") }
+                    if (cached is UpdateState.Error && attempt == 0) {
+                        prefs.updateEtag = ""
+                        prefs.updateCachedJson = ""
+                        null // retry fresh without ETag
+                    } else {
+                        cached
+                    }
+                } else if (code !in 200..299) {
+                    UpdateState.Error(if (code == 404) "No releases published yet." else "GitHub returned HTTP $code.")
+                } else {
+                    val etag = conn.getHeaderField("ETag")?.trim().orEmpty()
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    if (etag.isNotBlank()) {
+                        prefs.updateEtag = etag
+                        prefs.updateCachedJson = body
+                    }
+                    runCatching { parseReleaseJson(context, body) }
+                        .getOrElse { UpdateState.Error("Could not parse release response.") }
+                }
+            } catch (err: Throwable) {
+                UpdateState.Error(err.localizedMessage ?: "Couldn't reach GitHub.")
+            } finally {
+                runCatching { conn?.disconnect() }
             }
-            val code = conn.responseCode
-            if (code == HttpURLConnection.HTTP_NOT_MODIFIED && prefs.updateCachedJson.isNotBlank()) {
-                conn.disconnect()
-                return@withContext parseReleaseJson(context, prefs.updateCachedJson)
-            }
-            if (code !in 200..299) {
-                conn.disconnect()
-                return@withContext UpdateState.Error(if (code == 404) "No releases published yet." else "GitHub returned HTTP $code.")
-            }
-            val etag = conn.getHeaderField("ETag")?.trim().orEmpty()
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            if (etag.isNotBlank()) {
-                prefs.updateEtag = etag
-                prefs.updateCachedJson = body
-            }
-            parseReleaseJson(context, body)
-        }.getOrElse { err ->
-            UpdateState.Error(err.localizedMessage ?: "Couldn't reach GitHub.")
+            if (res != null) return@withContext res
         }
+        UpdateState.Error("Couldn't reach GitHub.")
     }
 
     fun cancelDownload(context: Context? = null) {
+        downloadToken.incrementAndGet()
         val connToClose = activeConn
         activeConn = null
         activeDownloadJob?.cancel()
@@ -277,6 +318,7 @@ object AppUpdater {
     suspend fun downloadApk(
         context: Context,
         info: ReleaseInfo,
+        token: Long = downloadToken.get(),
         onProgress: (Float, Long, Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -294,6 +336,7 @@ object AppUpdater {
         try {
             for (attempt in 0..2) {
                 currentCoroutineContext().ensureActive()
+                if (token != downloadToken.get()) throw CancellationException("Superseded download")
                 val resumeFrom = if (partFile.exists()) partFile.length() else 0L
                 var conn: HttpURLConnection? = null
                 try {
@@ -308,15 +351,33 @@ object AppUpdater {
                             setRequestProperty("Range", "bytes=$resumeFrom-")
                         }
                     }
-                    activeConn = conn
+                    if (token == downloadToken.get()) activeConn = conn
                     val code = conn.responseCode
+                    // HTTP 416: either partFile is already complete, or resume offset is stale -> reset & retry cleanly.
+                    if (code == 416 && resumeFrom > 0L) {
+                        val totalFromHeader = parseContentRangeTotal(conn.getHeaderField("Content-Range"))
+                        if (totalFromHeader > 0L) expectedTotal = totalFromHeader
+                        if (expectedTotal > 0L && partFile.length() == expectedTotal) {
+                            if (!partFile.renameTo(target)) {
+                                partFile.copyTo(target, overwrite = true)
+                                partFile.delete()
+                            }
+                            return@withContext Result.success(target)
+                        }
+                        partFile.delete()
+                        throw IOException("Resume offset rejected (HTTP 416); restarting.")
+                    }
                     if (code !in 200..299) {
                         throw IllegalStateException("Download failed (HTTP $code).")
                     }
                     val isPartial = code == HttpURLConnection.HTTP_PARTIAL && resumeFrom > 0L
                     val respLen = conn.contentLengthLong
+                    val rangeTotal = if (isPartial) parseContentRangeTotal(conn.getHeaderField("Content-Range")) else -1L
                     if (isPartial) {
-                        if (respLen > 0L) expectedTotal = resumeFrom + respLen
+                        when {
+                            rangeTotal > 0L -> expectedTotal = rangeTotal
+                            respLen > 0L -> expectedTotal = resumeFrom + respLen
+                        }
                     } else {
                         if (respLen > 0L) expectedTotal = respLen
                         if (resumeFrom > 0L) partFile.delete()
@@ -329,17 +390,23 @@ object AppUpdater {
                             var lastReport = 0L
                             while (true) {
                                 currentCoroutineContext().ensureActive()
+                                if (token != downloadToken.get()) throw CancellationException("Superseded download")
                                 val n = input.read(buf)
-                                if (n <= 0) break
+                                if (n < 0) break
+                                if (n == 0) continue
                                 output.write(buf, 0, n)
                                 readTotal += n
-                                if (total > 0L) {
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastReport >= 80L || readTotal >= total) {
-                                        lastReport = now
-                                        val frac = (readTotal.toFloat() / total).coerceIn(0f, 1f)
-                                        val snapBytes = readTotal
-                                        mainHandler.post { onProgress(frac, snapBytes, total) }
+                                val now = System.currentTimeMillis()
+                                val reachedEnd = total > 0L && readTotal >= total
+                                if (now - lastReport >= 80L || reachedEnd) {
+                                    lastReport = now
+                                    val frac = if (total > 0L) (readTotal.toFloat() / total).coerceIn(0f, 1f) else 0f
+                                    val snapBytes = readTotal
+                                    val snapTotal = total
+                                    mainHandler.post {
+                                        if (token == downloadToken.get()) {
+                                            onProgress(frac, snapBytes, snapTotal)
+                                        }
                                     }
                                 }
                             }
@@ -347,7 +414,8 @@ object AppUpdater {
                         }
                     }
                     val downloaded = partFile.length()
-                    if (downloaded < 100_000L || (expectedTotal > 0L && downloaded < expectedTotal)) {
+                    if (downloaded < 100_000L || (expectedTotal > 0L && downloaded != expectedTotal)) {
+                        if (expectedTotal > 0L && downloaded > expectedTotal) partFile.delete()
                         throw IOException("Incomplete download (${formatBytes(downloaded)} / ${formatBytes(expectedTotal)}).")
                     }
                     if (!partFile.renameTo(target)) {
@@ -356,21 +424,25 @@ object AppUpdater {
                     }
                     return@withContext Result.success(target)
                 } catch (ce: CancellationException) {
-                    partFile.delete()
-                    target.delete()
+                    if (token == downloadToken.get()) {
+                        partFile.delete()
+                        target.delete()
+                    }
                     throw ce
                 } catch (err: Throwable) {
                     lastError = err
-                    if (attempt < 2) {
+                    if (attempt < 2 && token == downloadToken.get()) {
                         delay(700L * (attempt + 1))
                     }
                 } finally {
                     if (activeConn === conn) activeConn = null
-                    conn?.disconnect()
+                    runCatching { conn?.disconnect() }
                 }
             }
-            partFile.delete()
-            target.delete()
+            if (token == downloadToken.get()) {
+                partFile.delete()
+                target.delete()
+            }
             Result.failure(lastError ?: IOException("Download stalled. Please retry."))
         } catch (ce: CancellationException) {
             throw ce
@@ -397,15 +469,16 @@ object AppUpdater {
             return false
         }
         val sessionOk = withContext(Dispatchers.IO) {
+            var sessionId = -1
+            val pi = context.packageManager.packageInstaller
             runCatching {
-                val pi = context.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(context.packageName)
                     setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                     setInstallReason(PackageManager.INSTALL_REASON_USER)
                     setSize(file.length())
                 }
-                val sessionId = pi.createSession(params)
+                sessionId = pi.createSession(params)
                 pi.openSession(sessionId).use { session ->
                     file.inputStream().use { input ->
                         session.openWrite("base.apk", 0, file.length()).use { out ->
@@ -421,6 +494,7 @@ object AppUpdater {
                 }
                 true
             }.onFailure { err ->
+                if (sessionId > 0) runCatching { pi.abandonSession(sessionId) }
                 AppRepo.get(context).diag("PackageInstaller session failed: ${err.message}")
             }.getOrDefault(false)
         }
@@ -455,15 +529,17 @@ object AppUpdater {
             is UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> Unit
             is UpdateState.Available -> {
                 val info = st.info
+                val token = downloadToken.incrementAndGet()
                 updateState = UpdateState.Downloading(info, 0f, 0L, info.sizeBytes)
                 activeDownloadJob?.cancel()
                 activeDownloadJob = appScope.launch {
                     try {
-                        val res = downloadApk(appContext, info) { p, done, total ->
-                            if (updateState is UpdateState.Downloading) {
+                        val res = downloadApk(appContext, info, token) { p, done, total ->
+                            if (token == downloadToken.get() && updateState is UpdateState.Downloading) {
                                 updateState = UpdateState.Downloading(info, p, done, total)
                             }
                         }
+                        if (token != downloadToken.get()) return@launch
                         res.onSuccess { file ->
                             updateState = UpdateState.Ready(info, file)
                             val launched = installApk(appContext, info, file)
@@ -475,11 +551,11 @@ object AppUpdater {
                             updateState = UpdateState.Error(err.localizedMessage ?: "Download failed.", info = info)
                         }
                     } catch (_: CancellationException) {
-                        if (updateState is UpdateState.Downloading) {
+                        if (token == downloadToken.get() && updateState is UpdateState.Downloading) {
                             updateState = UpdateState.Available(info)
                         }
                     } finally {
-                        activeDownloadJob = null
+                        if (token == downloadToken.get()) activeDownloadJob = null
                     }
                 }
             }
@@ -638,9 +714,18 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
     val ctaBg = sem.charging
     val ctaFg = if (ctaBg.luminance() > 0.45f) Color(0xFF002116) else Color.White
 
+    val installStuck = st is UpdateState.Installing &&
+        System.currentTimeMillis() - st.startedAtMs >= 10_000L
+
     ModalBottomSheet(
         onDismissRequest = {
-            if (st !is UpdateState.Installing) AppUpdater.showSheet = false
+            if (st !is UpdateState.Installing || installStuck) {
+                if (installStuck && st is UpdateState.Installing) {
+                    AppUpdater.updateState = if (st.file.exists()) UpdateState.Ready(st.info, st.file)
+                    else UpdateState.Available(st.info)
+                }
+                AppUpdater.showSheet = false
+            }
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -792,21 +877,32 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (st is UpdateState.Installing) "Installing update…" else "Downloading · $displayPct%",
+                            when (st) {
+                                is UpdateState.Installing -> "Installing update…"
+                                is UpdateState.Downloading -> if (st.totalBytes > 0L) "Downloading · $displayPct%" else "Downloading…"
+                                else -> ""
+                            },
                             style = MaterialTheme.typography.labelLarge.tabular(),
                             fontWeight = FontWeight.Bold,
                             color = sem.onHealthyContainer
                         )
-                        if (st is UpdateState.Downloading && st.totalBytes > 0L) {
-                            Text(
-                                "${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}",
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                color = sem.onHealthyContainer.copy(alpha = 0.8f)
-                            )
+                        if (st is UpdateState.Downloading) {
+                            val bytesLabel = if (st.totalBytes > 0L) {
+                                "${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}"
+                            } else {
+                                AppUpdater.formatBytes(st.downloadedBytes)
+                            }
+                            if (bytesLabel.isNotEmpty()) {
+                                Text(
+                                    bytesLabel,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    color = sem.onHealthyContainer.copy(alpha = 0.8f)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    if (st is UpdateState.Downloading) {
+                    if (st is UpdateState.Downloading && st.totalBytes > 0L) {
                         LinearWavyProgressIndicator(
                             progress = { smoothProgress },
                             modifier = Modifier.fillMaxWidth().height(10.dp),

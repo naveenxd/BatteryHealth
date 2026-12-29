@@ -761,7 +761,7 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
 
     fun triggerUpdateAction() {
         when (updateState) {
-            is UpdateState.Available, is UpdateState.Ready -> {
+            is UpdateState.Available, is UpdateState.Ready, is UpdateState.Downloading, is UpdateState.Installing -> {
                 AppUpdater.showSheet = true
             }
             else -> {
@@ -817,10 +817,12 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             is UpdateState.UpToDate -> "You're up to date (v${st.currentVersion})"
             is UpdateState.Available -> "${st.info.tag} available · tap to view changelog"
             is UpdateState.Downloading -> {
-                val bytes = if (st.totalBytes > 0L) {
-                    " · ${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}"
-                } else ""
-                "Downloading ${st.info.tag} · ${(st.progress * 100).roundToInt()}%$bytes"
+                if (st.totalBytes > 0L) {
+                    "Downloading ${st.info.tag} · ${(st.progress * 100).roundToInt()}% · ${AppUpdater.formatBytes(st.downloadedBytes)} / ${AppUpdater.formatBytes(st.totalBytes)}"
+                } else {
+                    val b = AppUpdater.formatBytes(st.downloadedBytes)
+                    if (b.isNotEmpty()) "Downloading ${st.info.tag} · $b" else "Downloading ${st.info.tag}…"
+                }
             }
             is UpdateState.Ready -> "Ready to install ${st.info.tag} · tap to install"
             is UpdateState.Installing -> "Installing ${st.info.tag}…"
@@ -858,7 +860,7 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
                 ) {
-                    if (updateState is UpdateState.Downloading) {
+                    if (updateState is UpdateState.Downloading && updateState.totalBytes > 0L) {
                         val smoothP = smoothDownloadProgress(updateState.progress)
                         LinearWavyProgressIndicator(
                             progress = { smoothP },
