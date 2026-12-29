@@ -1,6 +1,12 @@
 # Battery Health
 
-A local-first Android battery health and usage monitor built with **Kotlin**, **Jetpack Compose**, and **Material 3 Expressive**. Reads real hardware data directly from Android's battery APIs and power-supply sysfs — no accounts, no ads, and no telemetry (internet permission is used only when you check GitHub Releases for updates).
+A local-first Android battery health and usage monitor built with **Kotlin**, **Jetpack Compose**, and **Material 3 Expressive**. Reads real hardware data directly from Android's battery APIs and power-supply sysfs — no accounts, no ads, and no telemetry (internet permission is used only when checking GitHub Releases for updates).
+
+## Screenshots
+
+| Health | Charge | Drain | History |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/health.webp" alt="Health tab" width="200" /> | <img src="docs/screenshots/charge.webp" alt="Charge tab" width="200" /> | <img src="docs/screenshots/drain.webp" alt="Drain tab" width="200" /> | <img src="docs/screenshots/history.webp" alt="History tab" width="200" /> |
 
 ## Features
 
@@ -34,7 +40,7 @@ For a signed, R8-shrunk release build (`arm64-v8a`), create `keystore.properties
 
 ## Privacy
 
-All battery readings, logs, sessions, and diagnostics stay exclusively on your device with zero ads or tracking. `INTERNET` and `REQUEST_INSTALL_PACKAGES` are used solely when you manually check GitHub Releases for app updates in **Settings → About**.
+All battery readings, logs, sessions, and diagnostics stay exclusively on your device with zero ads or tracking. `INTERNET` and `REQUEST_INSTALL_PACKAGES` are used solely to check GitHub Releases for app updates (on open, every 12 h in the background, or manually in **Settings → About**) and install them with your confirmation.
 
 ## Automated Signed Releases (GitHub Actions)
 
