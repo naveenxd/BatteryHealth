@@ -26,11 +26,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,6 +49,11 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ripple
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,20 +194,28 @@ object ChangelogParser {
         return sections
     }
 
+    private fun polishSentence(text: String): String {
+        val cleaned = cleanMarkdown(text)
+        if (cleaned.isEmpty()) return cleaned
+        return cleaned.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(Locale.ROOT) else ch.toString()
+        }
+    }
+
     private fun parseItem(raw: String): ChangelogItem {
         val unlinked = raw.replace(LINK_REGEX, "$1").trim()
         val boldMatch = BOLD_LEAD_REGEX.find(unlinked)
         if (boldMatch != null) {
             return ChangelogItem(
                 lead = cleanMarkdown(boldMatch.groupValues[1]),
-                body = cleanMarkdown(boldMatch.groupValues[2])
+                body = polishSentence(boldMatch.groupValues[2])
             )
         }
         val boldOnly = BOLD_ONLY_REGEX.find(unlinked)
         if (boldOnly != null) {
             return ChangelogItem(lead = cleanMarkdown(boldOnly.groupValues[1]), body = "")
         }
-        return ChangelogItem(lead = null, body = cleanMarkdown(unlinked))
+        return ChangelogItem(lead = null, body = polishSentence(unlinked))
     }
 
     private fun cleanMarkdown(text: String): String = text
@@ -225,10 +245,134 @@ private fun sectionTint(title: String): Color {
     val sem = batteryColors
     val key = title.lowercase(Locale.ROOT)
     return when {
-        key.contains("add") || key.contains("new") || key.contains("highlight") -> scheme.primary
+        key.contains("add") || key.contains("new") || key.contains("highlight") -> sem.charging
         key.contains("fix") || key.contains("reliab") || key.contains("stabil") -> sem.healthy
+        key.contains("kept") || key.contains("secur") || key.contains("privac") -> sem.discharging
         key.contains("remov") || key.contains("deprecat") -> sem.caution
-        else -> scheme.onSurfaceVariant
+        else -> scheme.primary
+    }
+}
+
+private fun sectionIcon(title: String): ImageVector {
+    val key = title.lowercase(Locale.ROOT)
+    return when {
+        key.contains("add") || key.contains("new") || key.contains("highlight") -> Icons.Rounded.Add
+        key.contains("fix") || key.contains("reliab") || key.contains("stabil") -> Icons.Rounded.CheckCircle
+        key.contains("kept") || key.contains("secur") || key.contains("privac") -> Icons.Rounded.Shield
+        else -> Icons.Rounded.Tune
+    }
+}
+
+/**
+ * Grouped M3 Expressive highlight list used inside the Update & post-update What's New sheets.
+ * Pairs tinted semantic icon badges with clean hairline-separated cards and a soft scroll fade.
+ */
+@Composable
+internal fun ChangelogHighlightsList(
+    sections: List<ChangelogSection>,
+    modifier: Modifier = Modifier,
+    maxHeight: androidx.compose.ui.unit.Dp = 276.dp
+) {
+    val scrollState = rememberScrollState()
+    val scheme = MaterialTheme.colorScheme
+    val fadeColor = scheme.surfaceContainerLow
+
+    Box(modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            sections.forEach { section ->
+                val accent = sectionTint(section.title)
+                val badgeIcon = sectionIcon(section.title)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        Modifier.padding(start = 4.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(accent)
+                        )
+                        Text(
+                            section.title.uppercase(Locale.ROOT),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = accent
+                        )
+                    }
+                    section.items.forEachIndexed { idx, item ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(groupedItemShape(idx, section.items.size))
+                                .background(scheme.surfaceContainer)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 1.dp)
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    badgeIcon,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                if (item.lead != null) {
+                                    Text(
+                                        item.lead,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = scheme.onSurface
+                                    )
+                                    if (item.body.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            item.body,
+                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                                            color = scheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        item.body,
+                                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                                        color = scheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (scrollState.canScrollForward) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, fadeColor))
+                    )
+            )
+        }
     }
 }
 
@@ -590,73 +734,97 @@ fun WhatsNewSheet(
         AppUpdater.showWhatsNewSheet = false
     }
 
+    val sem = batteryColors
+    val ctaBg = sem.charging
+    val ctaFg = if (ctaBg.luminance() > 0.45f) Color(0xFF002116) else Color.White
+
     ModalBottomSheet(
         onDismissRequest = ::dismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+        }
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 24.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExpressiveShapeBadge(
-                    shape = PolarShape.Cookie,
-                    bgColor = MaterialTheme.colorScheme.primaryContainer,
-                    fgColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    size = 48.dp,
-                    icon = Icons.Rounded.AutoAwesome,
-                    iconFraction = 0.48f
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "What's new in $displayVer",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                sem.healthyContainer,
+                                sem.healthyContainer.copy(alpha = 0.80f)
+                            )
+                        )
                     )
-                    Text(
-                        dateText ?: "Updated to v$currentVer",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    .padding(18.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Pill(
+                            text = "UPDATED",
+                            container = sem.onHealthyContainer.copy(alpha = 0.12f),
+                            content = sem.onHealthyContainer,
+                            leadingDot = sem.charging
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "What's new in v$displayVer",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontFamily = GoogleSansDisplay,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = sem.onHealthyContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            dateText ?: "Installed v$currentVer",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sem.onHealthyContainer.copy(alpha = 0.78f)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    ExpressiveShapeBadge(
+                        shape = PolarShape.Cookie,
+                        bgColor = sem.charging.copy(alpha = 0.24f),
+                        fgColor = sem.onHealthyContainer,
+                        size = 54.dp,
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconFraction = 0.48f
                     )
                 }
             }
 
             Spacer(Modifier.height(16.dp))
-
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                ChangelogSectionsView(sections = entry.sections)
-            }
-
+            ChangelogHighlightsList(sections = entry.sections, maxHeight = 320.dp)
             Spacer(Modifier.height(16.dp))
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TonalButton(
-                    text = "Changelog",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        dismiss()
-                        onOpenChangelog()
-                    }
-                )
-                PrimaryButton(
-                    text = "Got it",
-                    modifier = Modifier.weight(1.25f),
-                    onClick = ::dismiss
-                )
+            Button(
+                onClick = ::dismiss,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = PillShape,
+                colors = ButtonDefaults.buttonColors(containerColor = ctaBg, contentColor = ctaFg)
+            ) {
+                Text("Got it", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                SmallTextButton("View full changelog", onClick = {
+                    dismiss()
+                    onOpenChangelog()
+                })
             }
         }
     }
