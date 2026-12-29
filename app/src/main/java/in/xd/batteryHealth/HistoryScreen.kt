@@ -286,6 +286,10 @@ fun HistoryScreen(
                             if (repo.sessions.isNotEmpty()) {
                                 MonthlyChargingSummaryCard(sessions = repo.sessions, targetLevel = prefs.chargeAlertLevel)
                             }
+                            if (repo.sessions.size >= 2) {
+                                Spacer(Modifier.height(10.dp))
+                                ChargingTrendCard(sessions = repo.sessions)
+                            }
                             val grouped = chargeSessions.groupBy { (ses, live) -> if (live) "Today" else dayGroupLabel(ses.end.coerceAtLeast(ses.start)) }
                             grouped.forEach { (dayLabel, dayList) ->
                                 SectionLabel(dayLabel)

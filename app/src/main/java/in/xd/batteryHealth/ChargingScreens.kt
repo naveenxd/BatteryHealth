@@ -10,7 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +24,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -125,6 +133,7 @@ fun ExpandableChargeSessionCard(
                 val meta = buildList {
                     add("${Calc.fmtNumber(wearCycles, 2)} cyc")
                     if (session.peakW > 0.5) add("${Calc.fmtNumber(session.peakW)} W")
+                    if (session.tag.isNotBlank()) add(session.tag)
                     if (estHealth != null) add("$estHealth% est")
                 }.joinToString(" · ")
                 Text(
@@ -212,8 +221,8 @@ fun MonthlyChargingSummaryCard(
         }
         Spacer(Modifier.height(2.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            MonthMiniCell(current.avgTempC?.let { "${Calc.fmtNumber(it, 0)}°C" } ?: "—", "Average temp", RoundedCornerShape(6.dp), Modifier.weight(1f), sem.tempCurve)
-            MonthMiniCell(current.maxTempC?.let { "${Calc.fmtNumber(it, 0)}°C" } ?: "—", "Hottest", RoundedCornerShape(6.dp), Modifier.weight(1f), if ((current.maxTempC ?: 0.0) >= 40.0) sem.caution else sem.tempCurve)
+            MonthMiniCell(current.avgTempC?.let { Calc.fmtTempShort(it, 0) } ?: "—", "Average temp", RoundedCornerShape(6.dp), Modifier.weight(1f), sem.tempCurve)
+            MonthMiniCell(current.maxTempC?.let { Calc.fmtTempShort(it, 0) } ?: "—", "Hottest", RoundedCornerShape(6.dp), Modifier.weight(1f), if ((current.maxTempC ?: 0.0) >= 40.0) sem.caution else sem.tempCurve)
         }
         Spacer(Modifier.height(2.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -290,9 +299,14 @@ fun ChargeHistoryScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SessionDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit) {
+    repo.uiVersion
+    repo.prefsVersion
     val session = (repo.sessions + listOfNotNull(repo.activeSession)).firstOrNull { it.start == startKey }
+    var showCustomTag by remember { mutableStateOf(false) }
+    var customTagText by remember { mutableStateOf("") }
     SubScreen(title = "Charge Session", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
         if (session == null) {
@@ -353,10 +367,83 @@ fun SessionDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit) {
             "Ended" to if (isActive) "Still charging" else Calc.fmtDateTime(session.end),
             "Battery wear" to "${Calc.fmtNumber(max(0, session.endLevel - session.startLevel) / 100.0, 2)} cycles",
             "Charge counter" to "${Calc.fmtMah(session.startMah)} → ${Calc.fmtMah(session.endMah)}",
-            "Max temperature" to if (session.maxTemp > 0) "${Calc.fmtNumber(session.maxTemp)}°C" else "—"
+            "Max temperature" to if (session.maxTemp > 0) Calc.fmtTempShort(session.maxTemp) else "—"
         )
         GroupedContainer(rows.size) { i, shape ->
             GroupedActionTile(rows[i].first, shape, value = rows[i].second, showChevron = false)
+        }
+
+        SectionLabel("Charger / cable tag")
+        val tagOptions = remember(repo.prefsVersion, session.tag) {
+            (repo.allChargerTags() + listOfNotNull(session.tag.takeIf(String::isNotBlank))).distinct()
+        }
+        AppCard(padding = PaddingValues(14.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tagOptions.forEach { option ->
+                    val selected = session.tag.equals(option, ignoreCase = true)
+                    Box(
+                        Modifier
+                            .clip(PillShape)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable {
+                                repo.updateSessionTag(session.start, if (selected) "" else option)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                option,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            if (selected) {
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Clear tag",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clickable {
+                            customTagText = ""
+                            showCustomTag = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Custom",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Tag charges to compare chargers & cables in History → Charges.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         val cap = session.capacityMah
@@ -389,5 +476,32 @@ fun SessionDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    if (showCustomTag && session != null) {
+        AlertDialog(
+            onDismissRequest = { showCustomTag = false },
+            shape = RoundedCornerShape(32.dp),
+            title = { Text("Custom charger tag") },
+            text = {
+                OutlinedTextField(
+                    value = customTagText,
+                    onValueChange = { customTagText = it.take(24) },
+                    singleLine = true,
+                    placeholder = { Text("e.g. 65W GaN, Desk pad") },
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val saved = customTagText.trim()
+                    if (saved.isNotEmpty()) repo.updateSessionTag(session.start, saved)
+                    showCustomTag = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomTag = false }) { Text("Cancel") }
+            }
+        )
     }
 }
