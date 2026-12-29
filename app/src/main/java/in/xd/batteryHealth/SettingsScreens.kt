@@ -10,10 +10,8 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,16 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -46,7 +41,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
@@ -54,7 +48,6 @@ import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -93,8 +86,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -103,50 +94,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
-
-internal data class SettingsSearchEntry(
-    val title: String,
-    val subtitle: String,
-    val keywords: String,
-    val route: String
-)
-
-internal fun settingsSearchCatalog(): List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry("Theme & appearance", "System, Light, Dark, Dynamic color, AMOLED, accent", "theme dark light amoled black wallpaper dynamic color accent bottom bar labels", "settings_appearance_top"),
-    SettingsSearchEntry("Temperature unit (°C / °F)", "Switch between Celsius and Fahrenheit across screens", "fahrenheit celsius temp unit degrees", "settings_appearance_top"),
-    SettingsSearchEntry("Hardware & chip info", "Fuel gauge, voltage, current & specs", "hardware chip gauge voltage current specs model", "info"),
-    SettingsSearchEntry("Calibration & inputs", "Capacity, Settings % & charge limit hint", "calibration design capacity mah settings pct charge limit cells dual single", "settings_calibration"),
-    SettingsSearchEntry("Monitoring & overnight", "Style, usage access & night detection", "monitor background notification live quiet hidden usage access overnight sleep", "settings_monitoring"),
-    SettingsSearchEntry("Advanced Mode", "Per-app drain via Shizuku, ADB, or file", "advanced adb shizuku batterystats dumpsys wakelocks apps permission", "advanced"),
-    SettingsSearchEntry("Home screen widgets", "5 Material 3 Expressive widgets & theme", "widget pill health cell strip dashboard top apps theme light dark refresh", "settings_widgets"),
-    SettingsSearchEntry("Changelog", "Version history & release notes", "changelog whats new release notes history", "whats_new"),
-    SettingsSearchEntry("About Battery Health", "Updates, version & developer info", "about version update github release download developer", "settings_about"),
-    SettingsSearchEntry("Diagnostics & device", "Logs, device info & calibration checks", "diagnostics logs device model debug bug", "settings_diagnostics"),
-    SettingsSearchEntry("Maintenance & data", "Backup JSON, restore, export CSV & reset", "maintenance backup restore json export csv charges discharges overnight clear reset", "settings_maintenance"),
-)
-
-internal fun filterSettingsEntries(query: String, catalog: List<SettingsSearchEntry> = settingsSearchCatalog()): List<SettingsSearchEntry> {
-    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    if (tokens.isEmpty()) return emptyList()
-    return catalog.filter { entry ->
-        val haystack = "${entry.title} ${entry.subtitle} ${entry.keywords}".lowercase()
-        tokens.all { haystack.contains(it) }
-    }
-}
-
-internal fun settingsSearchIcon(entry: SettingsSearchEntry): ImageVector = when (entry.route) {
-    "settings_appearance_top" -> if (entry.title.startsWith("Temperature")) Icons.Rounded.Thermostat else Icons.Rounded.Widgets
-    "info" -> Icons.Rounded.Memory
-    "settings_calibration" -> Icons.Rounded.BatteryStd
-    "settings_monitoring" -> Icons.Rounded.Notifications
-    "advanced" -> Icons.Rounded.Terminal
-    "settings_widgets" -> Icons.Rounded.Widgets
-    "whats_new" -> Icons.Rounded.NewReleases
-    "settings_about" -> Icons.Rounded.Info
-    "settings_diagnostics" -> Icons.Rounded.BugReport
-    "settings_maintenance" -> Icons.Rounded.RestartAlt
-    else -> Icons.Rounded.Search
-}
 
 @Composable
 fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
