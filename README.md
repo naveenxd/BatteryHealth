@@ -32,25 +32,14 @@ Requires Android SDK 37 (`compileSdk = 37`, `targetSdk = 36`, `minSdk = 32`) and
 ./gradlew assembleDebug
 ```
 
-For a signed, R8-shrunk release build (`arm64-v8a`), create `keystore.properties` and point it at your release keystore (excluded by `.gitignore`), then run:
+For a signed, R8-shrunk release build (`arm64-v8a`), create `keystore.properties` pointing at your release keystore (excluded by `.gitignore`), then run:
 
 ```bash
 ./gradlew assembleRelease
 ```
 
+Tagged `v*` releases are built and signed automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
 ## Privacy
 
 All battery readings, logs, sessions, and diagnostics stay exclusively on your device with zero ads or tracking. `INTERNET` and `REQUEST_INSTALL_PACKAGES` are used solely to check GitHub Releases for app updates (on open, every 12 h in the background, or manually in **Settings → About**) and install them with your confirmation.
-
-## Automated Signed Releases (GitHub Actions)
-
-Tagging `vX.Y.Z` triggers `.github/workflows/release.yml`, which builds an R8-shrunk `arm64-v8a` APK signed with the **same release keystore** (required so updates install cleanly over existing builds) and publishes it to GitHub Releases.
-
-Configure these repository secrets once:
-
-```bash
-base64 -w0 keystore/release.keystore | gh secret set RELEASE_KEYSTORE_BASE64
-gh secret set RELEASE_STORE_PASSWORD
-gh secret set RELEASE_KEY_ALIAS
-gh secret set RELEASE_KEY_PASSWORD
-```
