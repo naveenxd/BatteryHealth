@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.6.0] - 2026-12-29
+
+### Added
+- **Backup & Restore (JSON) + CSV Export**: save and restore all logs, readings, tests, charger tags, and preferences from **Settings → Maintenance & data**, or export charge sessions as a spreadsheet-ready CSV.
+- **Charger & cable tags**: label any live or saved charge (`Wall adapter`, `Fast charger`, `Power bank`, `Car`, `Wireless`, `USB PC`, or custom tags) from the charge session screen.
+- **Charging trend chart**: interactive `Peak W` / `Avg W` / `Max temp` bar chart in **History → Charges** with charger-tag filtering and tap-to-inspect details.
+- **Background update checks**: `MonitorJob` now checks GitHub Releases every 12 hours when internet is validated (ETag-cached) and notifies you once per new version.
+- **App shortcuts**: long-press the app icon to jump straight to `Charge`, `Drain`, `History`, or `Settings`.
+- **Temperature unit toggle (°C / °F)**: switch between Celsius and Fahrenheit in **Settings → Appearance** across screens, charts, notifications, widgets, and alerts.
+- **Widget theme override & tap-to-refresh**: pick `System`, `Light`, or `Dark` for all home screen widgets in **Settings → Widgets**, sync manually with **Refresh widgets now**, or tap the timestamp on **Battery Dashboard**.
+
+### Changed
+- **Refreshed shareable health card**: matches your selected light/dark/AMOLED theme and accent color (or Material You wallpaper accent), and now includes Care Score and wear estimate.
+- **Unified History icon badges**: matched all three `This week` pill tile icon badges to the primary tonal container.
+
 ## [v1.5.2] - 2026-12-28
 
 ### Fixed
