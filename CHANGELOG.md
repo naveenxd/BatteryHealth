@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.7.0] - 2026-12-29
+
+### Added
+- **Live Settings search**: filter settings instantly with a pill search bar, per-setting icons, match count, and a clear empty state.
+- **Discharge & overnight CSV exports**: export saved discharge sessions and overnight deep-sleep logs alongside charges from **Settings → Maintenance & data**.
+- **Unit test suite**: added 38 JVM unit tests across 8 suites covering health weighting, Care Score, wear regression, charge ETA, updater helpers, ADB validation, CSV escaping, and Settings search.
+
+### Fixed
+- **Overnight charging detection in Care Score**: charges starting before midnight (such as 11 PM → 6 AM) are now correctly counted toward overnight charging habits instead of being skipped.
+- **Formula-safe CSV exports**: quotes non-numeric cells starting with formula characters (`=`, `+`, `-`, `@`, tab, CR) so spreadsheets open exports safely.
+- **Widget ProGuard keep rule**: updated `proguard-rules.pro` from stale `BaseWidget` to `BaseBatteryWidget`.
+- **Singular & plural labels**: fixed counts like `1 saved full-charge reading`, `1 night`, `1 charge`, `1 discharge`, `1 app`, and `1 wakelock` across screens.
+
+### Changed
+- **Modular codebase splits**: split `Charts.kt` and `SettingsScreens.kt` into focused modules (`ChartMath`, `BatteryGauges`, `SessionCharts`, `TimelineChart`, `TrendCharts`, `SettingsSearch`, `DeviceSettingsScreens`, `SupportSettingsScreens`, `MaintenanceScreen`) and removed dead placeholders.
+- **README refresh**: added 4 real device screenshots and aligned privacy wording.
+
 ## [v1.6.2] - 2026-12-29
 
 ### Changed
