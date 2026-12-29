@@ -157,20 +157,18 @@ object BackupManager {
         )
     }
 
-    private fun csvCell(raw: String): String {
-        val escaped = raw.replace("\"", "\"\"")
+    internal fun csvCell(raw: String): String {
+        val safe = if (raw.isNotEmpty() && raw[0] in "=+-@\t\r" && raw.toDoubleOrNull() == null) "'$raw" else raw
+        val escaped = safe.replace("\"", "\"\"")
         return if (escaped.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"$escaped\"" else escaped
     }
 
-    fun exportSessionsCsv(context: Context, repo: AppRepo): File {
-        val dir = File(context.cacheDir, "share").apply { mkdirs() }
-        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val file = File(dir, "battery-health-charges-$stamp.csv")
+    internal fun buildSessionsCsv(sessions: List<ChargeSession>): String {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
         val sb = StringBuilder()
         sb.appendLine("date,start_time,end_time,duration_min,start_pct,end_pct,gained_pct,added_mah,avg_w,peak_w,max_temp_c,plug_type,charger_tag,est_capacity_mah")
-        repo.sessions.sortedByDescending { it.start }.forEach { s ->
+        sessions.sortedByDescending { it.start }.forEach { s ->
             val plug = when (s.plug) {
                 1 -> "AC"
                 2 -> "USB"
@@ -196,7 +194,73 @@ object BackupManager {
             )
             sb.appendLine(row.joinToString(",") { csvCell(it) })
         }
-        file.writeText(sb.toString())
-        return file
+        return sb.toString()
     }
+
+    internal fun buildDischargesCsv(discharges: List<DischargeRecord>): String {
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+        val sb = StringBuilder()
+        sb.appendLine("date,start_time,end_time,duration_min,start_pct,end_pct,used_pct,used_mah,screen_on_min,screen_off_min,deep_sleep_min,full_unplug,avg_drain_pct_per_hr")
+        discharges.sortedByDescending { it.start }.forEach { d ->
+            val durMs = if (d.totalMs > 0L) d.totalMs else (d.end - d.start).coerceAtLeast(0L)
+            val rate = if (durMs > 60_000L && d.levelDrop > 0) d.levelDrop / (durMs / 3_600_000.0) else 0.0
+            val row = listOf(
+                dateFmt.format(Date(d.start)),
+                timeFmt.format(Date(d.start)),
+                if (d.end > 0L) timeFmt.format(Date(d.end)) else "",
+                String.format(Locale.US, "%.1f", durMs / 60_000.0),
+                d.startLevel.toString(),
+                d.endLevel.toString(),
+                d.levelDrop.toString(),
+                d.usedMah.toString(),
+                String.format(Locale.US, "%.1f", d.screenOnMs / 60_000.0),
+                String.format(Locale.US, "%.1f", d.screenOffMs / 60_000.0),
+                String.format(Locale.US, "%.1f", d.deepSleepMs / 60_000.0),
+                if (d.fullUnplug) "true" else "false",
+                String.format(Locale.US, "%.2f", rate)
+            )
+            sb.appendLine(row.joinToString(",") { csvCell(it) })
+        }
+        return sb.toString()
+    }
+
+    internal fun buildNightsCsv(nights: List<NightRecord>): String {
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+        val sb = StringBuilder()
+        sb.appendLine("date,start_time,end_time,duration_hr,start_pct,end_pct,used_pct,used_mah,rate_pct_per_hr,deep_sleep_pct,wake_checks")
+        nights.sortedByDescending { it.start }.forEach { n ->
+            val row = listOf(
+                dateFmt.format(Date(n.start)),
+                timeFmt.format(Date(n.start)),
+                timeFmt.format(Date(n.end)),
+                String.format(Locale.US, "%.2f", n.hours),
+                n.startLevel.toString(),
+                n.endLevel.toString(),
+                (n.startLevel - n.endLevel).coerceAtLeast(0).toString(),
+                n.usedMah.toString(),
+                String.format(Locale.US, "%.2f", n.rate),
+                String.format(Locale.US, "%.1f", n.deepSleepPct),
+                n.wakeChecks.toString()
+            )
+            sb.appendLine(row.joinToString(",") { csvCell(it) })
+        }
+        return sb.toString()
+    }
+
+    private fun writeShareCsv(context: Context, prefix: String, content: String): File {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return File(dir, "battery-health-$prefix-$stamp.csv").apply { writeText(content) }
+    }
+
+    fun exportSessionsCsv(context: Context, repo: AppRepo): File =
+        writeShareCsv(context, "charges", buildSessionsCsv(repo.sessions))
+
+    fun exportDischargesCsv(context: Context, repo: AppRepo): File =
+        writeShareCsv(context, "discharges", buildDischargesCsv(repo.discharges))
+
+    fun exportNightsCsv(context: Context, repo: AppRepo): File =
+        writeShareCsv(context, "nights", buildNightsCsv(repo.nights))
 }
