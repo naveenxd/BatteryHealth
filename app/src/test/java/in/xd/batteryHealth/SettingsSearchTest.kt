@@ -27,4 +27,17 @@ class SettingsSearchTest {
     fun unknownQueryReturnsEmpty() {
         assertTrue(filterSettingsEntries("zzzz-nope").isEmpty())
     }
+
+    @Test
+    fun catalogEntriesAreUniqueAndWellFormed() {
+        val entries = settingsSearchCatalog()
+        assertEquals(entries.size, entries.map { it.title }.toSet().size)
+        assertTrue(entries.all { it.title.isNotBlank() && it.subtitle.isNotBlank() && it.route.isNotBlank() })
+    }
+
+    @Test
+    fun searchIsCaseInsensitiveAndMatchesMultipleTokens() {
+        val matches = filterSettingsEntries("  SHIZUKU   DRAIN ")
+        assertEquals(listOf("advanced"), matches.map { it.route })
+    }
 }
