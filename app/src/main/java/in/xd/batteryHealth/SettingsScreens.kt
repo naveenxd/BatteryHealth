@@ -3,7 +3,9 @@ package `in`.xd.batteryHealth
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -272,48 +275,14 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 },
                 icon = Icons.Rounded.Bedtime
             )
-            val fontIdx = idx++
-            GroupedToggleTile(
-                title = "Use system font",
-                subtitle = if (prefs.useSystemFont) "Using your device's default font" else "Using rounded Google Sans Flex",
-                shape = groupedItemShape(fontIdx, itemCount, openBottom = true),
-                checked = prefs.useSystemFont,
-                onCheckedChange = {
-                    prefs.useSystemFont = it
+            FontStyleCard(
+                selected = prefs.fontStyle,
+                shape = groupedItemShape(idx++, itemCount),
+                onSelect = {
+                    prefs.fontStyle = it
                     repo.notifyTheme()
-                },
-                icon = Icons.Rounded.TextFields
-            )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(groupedItemShape(fontIdx, itemCount, openTop = true))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(start = 70.dp, end = 16.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "83%",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily).tabular(),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Battery Health",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
-                    Text(
-                        "4,976 / 5,000 mAh · Live preview",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
                 }
-            }
+            )
             GroupedToggleTile(
                 title = "Bottom bar labels",
                 subtitle = if (prefs.showNavLabels) "Show tab names under icons" else "Icon-only floating pill",
@@ -377,6 +346,103 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 2 -> GroupedActionTile("About Battery Health", shape, subtitle = "v${AppUpdater.currentVersion(context)} · Updates & developer", icon = Icons.Rounded.Info, iconBg = MaterialTheme.colorScheme.primaryContainer, iconTint = MaterialTheme.colorScheme.onPrimaryContainer, onClick = { open("settings_about") })
                 3 -> GroupedActionTile("Diagnostics & device", shape, subtitle = "${Build.MODEL} · Logs & calibration", icon = Icons.Rounded.BugReport, onClick = { open("settings_diagnostics") })
                 else -> GroupedActionTile("Maintenance & data", shape, subtitle = "Backup, export CSV, clear data", icon = Icons.Rounded.RestartAlt, iconBg = MaterialTheme.colorScheme.surfaceContainerHighest, iconTint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = { open("settings_maintenance") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontStyleCard(
+    selected: Int,
+    shape: androidx.compose.ui.graphics.Shape,
+    onSelect: (Int) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val current = AppFontStyle.fromId(selected)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.TextFields, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Typography", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(current.fullLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        // Clean balanced mini-hero preview matching the real Health card
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Battery Health",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1
+                )
+                Text(
+                    "4,976 / 5,000 mAh · Healthy",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    maxLines = 1
+                )
+            }
+            Text(
+                "83%",
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily).tabular(),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AppFontStyle.entries.forEach { font ->
+                val isSel = font.id == selected
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(font.id)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        font.shortLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = font.bodyFamily),
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

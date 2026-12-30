@@ -82,6 +82,46 @@ val GoogleSans = FontFamily(
     flexFont(FontWeight.Bold, roundness = 40f, opticalSize = 18f, width = 100f)
 )
 
+@OptIn(ExperimentalTextApi::class)
+private fun variableWeightFont(resId: Int, weight: FontWeight) = Font(
+    resId = resId,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
+)
+
+val SpaceGroteskFont = FontFamily(
+    variableWeightFont(R.font.space_grotesk, FontWeight.Normal),
+    variableWeightFont(R.font.space_grotesk, FontWeight.Medium),
+    variableWeightFont(R.font.space_grotesk, FontWeight.SemiBold),
+    variableWeightFont(R.font.space_grotesk, FontWeight.Bold)
+)
+
+val PlusJakartaFont = FontFamily(
+    variableWeightFont(R.font.plus_jakarta_sans, FontWeight.Normal),
+    variableWeightFont(R.font.plus_jakarta_sans, FontWeight.Medium),
+    variableWeightFont(R.font.plus_jakarta_sans, FontWeight.SemiBold),
+    variableWeightFont(R.font.plus_jakarta_sans, FontWeight.Bold)
+)
+
+val JetBrainsMonoFont = FontFamily(
+    variableWeightFont(R.font.jetbrains_mono, FontWeight.Normal),
+    variableWeightFont(R.font.jetbrains_mono, FontWeight.Medium),
+    variableWeightFont(R.font.jetbrains_mono, FontWeight.SemiBold),
+    variableWeightFont(R.font.jetbrains_mono, FontWeight.Bold)
+)
+
+enum class AppFontStyle(val id: Int, val shortLabel: String, val fullLabel: String, val bodyFamily: FontFamily, val displayFamily: FontFamily) {
+    Flex(0, "Flex", "Google Sans Flex", GoogleSans, GoogleSansDisplay),
+    System(1, "System", "Device default", FontFamily.Default, FontFamily.Default),
+    Grotesk(2, "Grotesk", "Space Grotesk", SpaceGroteskFont, SpaceGroteskFont),
+    Jakarta(3, "Jakarta", "Plus Jakarta Sans", PlusJakartaFont, PlusJakartaFont),
+    Mono(4, "Mono", "JetBrains Mono", JetBrainsMonoFont, JetBrainsMonoFont);
+
+    companion object {
+        fun fromId(id: Int): AppFontStyle = entries.firstOrNull { it.id == id } ?: Flex
+    }
+}
+
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 // ── Accent Presets (Default: Sapphire Blue — clean, non-green) ───────────────
@@ -317,12 +357,12 @@ val LocalBatteryColors = staticCompositionLocalOf {
 val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
 val LocalAnimatedVisibilityScope = staticCompositionLocalOf<androidx.compose.animation.AnimatedVisibilityScope?> { null }
 
-val LocalUseSystemFont = staticCompositionLocalOf { false }
+val LocalFontStyle = staticCompositionLocalOf { AppFontStyle.Flex }
 
 val displayFontFamily: FontFamily
     @Composable
     @ReadOnlyComposable
-    get() = if (LocalUseSystemFont.current) FontFamily.Default else GoogleSansDisplay
+    get() = LocalFontStyle.current.displayFamily
 
 val batteryColors: BatterySemanticColors
     @Composable
@@ -348,23 +388,29 @@ private val AppTypography = Typography(
     labelSmall = TextStyle(fontFamily = GoogleSans, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.4.sp)
 )
 
-private val SystemTypography = Typography(
-    displayLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 57.sp, lineHeight = 60.sp, letterSpacing = (-1.2).sp, fontFeatureSettings = "tnum"),
-    displayMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum"),
-    displaySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 40.sp, letterSpacing = (-0.4).sp, fontFeatureSettings = "tnum"),
-    headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.25).sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.15).sp),
-    headlineSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
-    titleSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    bodyLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.15.sp),
-    bodySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.25.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
-    labelMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.4.sp)
-)
+private fun buildFontTypography(style: AppFontStyle): Typography {
+    if (style == AppFontStyle.Flex) return AppTypography
+    val body = style.bodyFamily
+    val display = style.displayFamily
+    val monoScale = if (style == AppFontStyle.Mono) 0.92f else 1f
+    return Typography(
+        displayLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (57f * monoScale).sp, lineHeight = 60.sp, letterSpacing = (-1.1).sp, fontFeatureSettings = "tnum"),
+        displayMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (44f * monoScale).sp, lineHeight = 48.sp, letterSpacing = (-0.7).sp, fontFeatureSettings = "tnum"),
+        displaySmall = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (36f * monoScale).sp, lineHeight = 40.sp, letterSpacing = (-0.4).sp, fontFeatureSettings = "tnum"),
+        headlineLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (32f * monoScale).sp, lineHeight = 36.sp, letterSpacing = (-0.25).sp),
+        headlineMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (26f * monoScale).sp, lineHeight = 32.sp, letterSpacing = (-0.15).sp),
+        headlineSmall = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (22f * monoScale).sp, lineHeight = 28.sp),
+        titleLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (20f * monoScale).sp, lineHeight = 26.sp),
+        titleMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (16f * monoScale).sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
+        titleSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (14f * monoScale).sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+        bodyLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (15f * monoScale).sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
+        bodyMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (14f * monoScale).sp, lineHeight = 20.sp, letterSpacing = 0.15.sp),
+        bodySmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (12f * monoScale).sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
+        labelLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (14f * monoScale).sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
+        labelMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (12f * monoScale).sp, lineHeight = 16.sp, letterSpacing = 0.35.sp),
+        labelSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium, fontSize = (11f * monoScale).sp, lineHeight = 14.sp, letterSpacing = 0.35.sp)
+    )
+}
 
 private val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
@@ -381,7 +427,7 @@ fun BatteryTheme(
     dynamicColor: Boolean = true,
     amoledDark: Boolean = false,
     accentPreset: Int = 0,
-    useSystemFont: Boolean = false,
+    fontStyle: Int = 0,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -414,15 +460,16 @@ fun BatteryTheme(
             }
         }
     }
+    val resolvedFont = AppFontStyle.fromId(fontStyle)
     CompositionLocalProvider(
         LocalBatteryColors provides semantics,
-        LocalUseSystemFont provides useSystemFont
+        LocalFontStyle provides resolvedFont
     ) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
             motionScheme = MotionScheme.expressive(),
             shapes = ExpressiveShapes,
-            typography = if (useSystemFont) SystemTypography else AppTypography,
+            typography = buildFontTypography(resolvedFont),
             content = content
         )
     }

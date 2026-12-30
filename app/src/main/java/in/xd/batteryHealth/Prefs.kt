@@ -42,8 +42,20 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("show_nav_labels", true)
         set(v) = sp.edit().putBoolean("show_nav_labels", v).apply()
     var useSystemFont: Boolean
-        get() = sp.getBoolean("use_system_font", false)
-        set(v) = sp.edit().putBoolean("use_system_font", v).apply()
+        get() = fontStyle == 1
+        set(v) { fontStyle = if (v) 1 else 0 }
+    /** 0 = Google Sans Flex, 1 = System, 2 = Space Grotesk, 3 = Plus Jakarta Sans, 4 = JetBrains Mono */
+    var fontStyle: Int
+        get() {
+            if (!sp.contains("font_style") && sp.contains("use_system_font")) {
+                return if (sp.getBoolean("use_system_font", false)) 1 else 0
+            }
+            return sp.getInt("font_style", 0).coerceIn(0, 4)
+        }
+        set(v) {
+            val safe = v.coerceIn(0, 4)
+            sp.edit().putInt("font_style", safe).putBoolean("use_system_font", safe == 1).apply()
+        }
     var calibrationTipDismissed: Boolean
         get() = sp.getBoolean("calibration_tip_dismissed", false)
         set(v) = sp.edit().putBoolean("calibration_tip_dismissed", v).apply()
