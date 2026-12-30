@@ -28,7 +28,8 @@ data class Snapshot(
     val chip: ChipInfo,
     val cells: Int,
     val ts: Long,
-    val etaPhoneMs: Long?
+    val etaPhoneMs: Long?,
+    val rawVoltage: Int? = null
 ) {
     val charging: Boolean get() = plugged && (status == 2 || status == 5)
     val full: Boolean get() = plugged && (status == 5 || level == 100)

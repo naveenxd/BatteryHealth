@@ -210,7 +210,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                     pendingRestore = null
                     scope.launch {
                         dataBusy = true
-                        val res = withContext(Dispatchers.IO) { BackupManager.restoreJson(context, repo, root) }
+                        val res = BackupManager.restoreJson(context, repo, root)
                         dataBusy = false
                         res.onSuccess { repo.showNotice("Restored ${it.shortLabel()}") }
                             .onFailure { repo.showNotice(it.message ?: "Restore failed") }

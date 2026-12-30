@@ -83,6 +83,7 @@ class AppRepo private constructor(context: Context) {
     private var lastWidgetKey = ""
     private var timelineCache: List<TimelinePoint> = TimelinePoint.decode(prefs.timelinePoints)
     private val recentCurrents = ArrayDeque<Pair<Long, Double>>()
+    private val diagLock = Any()
 
     init {
         Calc.useFahrenheit = prefs.useFahrenheit
@@ -151,6 +152,7 @@ class AppRepo private constructor(context: Context) {
         return clean
     }
 
+    @Synchronized
     fun updateSessionTag(startKey: Long, tag: String) {
         val clean = tag.trim().replace(Regex("\\s+"), " ").take(24)
         if (clean.isNotEmpty()) addCustomChargerTag(clean)
@@ -172,16 +174,18 @@ class AppRepo private constructor(context: Context) {
     fun diag(message: String) {
         val ts = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
         val line = "$ts $message\n"
-        val log = (prefs.diagLog + line).takeLast(24000)
-        prefs.diagLog = log
-        runCatching {
-            val f = File(appContext.filesDir, "diag.log")
-            if (f.length() > 200_000) {
-                val old = File(appContext.filesDir, "diag.old.log")
-                if (old.exists()) old.delete()
-                f.renameTo(old)
+        synchronized(diagLock) {
+            val log = (prefs.diagLog + line).takeLast(24000)
+            prefs.diagLog = log
+            runCatching {
+                val f = File(appContext.filesDir, "diag.log")
+                if (f.length() > 200_000) {
+                    val old = File(appContext.filesDir, "diag.old.log")
+                    if (old.exists()) old.delete()
+                    f.renameTo(old)
+                }
+                f.appendText(line)
             }
-            f.appendText(line)
         }
     }
 
@@ -599,8 +603,8 @@ class AppRepo private constructor(context: Context) {
         val counter = snap.counterMah
         val screenOn = isScreenInteractive(appContext)
 
-        // 1. Save full-charge readings (100% with charge counter).
-        if (level != null && level >= 100 && counter != null && counter > 0) {
+        // 1. Save full-charge readings (100% with sane charge counter).
+        if (level != null && level >= 100 && counter != null && counter in 500..30_000) {
             val last = readings.lastOrNull()
             if (last == null || now - last.ts >= 3_600_000L || abs(last.mah - counter) >= 5) {
                 saveReadings(readings + Reading(now, counter))
@@ -649,13 +653,16 @@ class AppRepo private constructor(context: Context) {
                 var fbu = current.firstBoundaryUah
                 var lb = current.lastBoundary
                 var lbu = current.lastBoundaryUah
-                if (level == current.endLevel + 1 && level >= lb && uah > 0L) {
+                if (level == current.endLevel + 1 && uah > 0L) {
                     if (fb < 0) {
                         fb = level
                         fbu = uah
+                        lb = level
+                        lbu = uah
+                    } else if (level > lb) {
+                        lb = level
+                        lbu = uah
                     }
-                    lb = level
-                    lbu = uah
                 }
                 val fixedStartMah = if (current.startMah > 0) current.startMah else mah
                 saveActiveSession(current.copy(
@@ -820,12 +827,6 @@ class AppRepo private constructor(context: Context) {
                 capRun = null
                 prefs.capRun = null
             } else if (snap.plugged) {
-                if (drop >= 50 && delivered > 0) {
-                    val capacity = (delivered * 100.0 / drop).roundToInt()
-                    if (capacity in 500..30000) {
-                        saveCapResults(capResults + CapResult(now, run.startLevel, level, delivered, capacity, (now - run.start) / 3_600_000.0, delivered))
-                    }
-                }
                 capRun = null
                 prefs.capRun = null
                 notice = "Discharge test ended: plug-in stops the test before 50% drop"
@@ -927,7 +928,7 @@ class AppRepo private constructor(context: Context) {
             .put("s", now).put("l", level).put("m", snap.counterMah ?: 0)
             .put("w", 0).put("es", elapsed).put("us", uptime)
         prefs.nightCand = c.toString()
-        diag("overnight candidate started at $level%")
+        diag("screen-off candidate started at $level%")
     }
 
     private fun handleScreenTransition(now: Long, elapsed: Long, uptime: Long, snap: Snapshot, screenOn: Boolean) {
@@ -1011,6 +1012,7 @@ class AppRepo private constructor(context: Context) {
         return usageScreenApps(since)
     }
 
+    @Synchronized
     fun parseAdvanced(text: String, source: String): String {
         val stats = AdvancedParser.parse(appContext, text, source)
         val looksLikeCheckin = text.contains(",vers,") || text.contains(",pws,") || text.contains(",pwi,")
@@ -1026,6 +1028,7 @@ class AppRepo private constructor(context: Context) {
         else "Loaded ${Calc.plural(stats.apps.size, "app")} and ${Calc.plural(stats.wakelocks.size, "wakelock")}."
     }
 
+    @Synchronized
     fun saveAdvanced(stats: AdvancedStats, source: String) {
         advancedStats = stats
         prefs.statsJson = stats.toJson().toString()
@@ -1035,6 +1038,7 @@ class AppRepo private constructor(context: Context) {
 
     // ── Tests ────────────────────────────────────────────────────────────────
 
+    @Synchronized
     fun startCapTest(): String? {
         val s = snapshot
         if (s.plugged) return "Unplug the charger first."
@@ -1049,6 +1053,7 @@ class AppRepo private constructor(context: Context) {
         return null
     }
 
+    @Synchronized
     fun stopCapTest() {
         val run = capRun ?: return
         val level = snapshot.level
@@ -1074,6 +1079,7 @@ class AppRepo private constructor(context: Context) {
         bump()
     }
 
+    @Synchronized
     fun startLifeTest(): String? {
         val s = snapshot
         if (s.plugged) return "Unplug the charger before starting the test."
@@ -1087,6 +1093,7 @@ class AppRepo private constructor(context: Context) {
         return null
     }
 
+    @Synchronized
     fun stopLifeTest(isAuto: Boolean = false) {
         val start = prefs.lifeStart
         if (start <= 0) return
@@ -1159,6 +1166,7 @@ class AppRepo private constructor(context: Context) {
 
     // ── Settings mutations ──────────────────────────────────────────────────
 
+    @Synchronized
     fun setMonitor(enabled: Boolean) {
         prefs.monitor = enabled
         if (enabled) {
@@ -1187,7 +1195,12 @@ class AppRepo private constructor(context: Context) {
         sb.appendLine("Status: ${s.statusLabel} · ${s.plugLabel}")
         sb.appendLine("Charge counter: ${Calc.fmtMah(s.counterMah)}")
         sb.appendLine("Original capacity: ${Calc.fmtMah(s.capacityMah)}")
-        sb.appendLine("Voltage: ${s.voltageMv?.let { "${Calc.fmtNumber(it / 1000.0, 3)} V" } ?: "Not available"}")
+        val voltLine = when {
+            s.voltageMv != null -> "${Calc.fmtNumber(s.voltageMv / 1000.0, 3)} V"
+            s.rawVoltage != null -> "Not available (raw=${s.rawVoltage})"
+            else -> "Not available"
+        }
+        sb.appendLine("Voltage: $voltLine")
         sb.appendLine("Temperature: ${Calc.fmtTemp(s.tempC)}")
         sb.appendLine("Current: ${s.currentMa?.let { Calc.fmtNumber(it) + " mA" } ?: "Not available"}")
         sb.appendLine("Chip: full=${s.chip.fullMah ?: "n/a"} design=${s.chip.designMah ?: "n/a"} cycles=${s.chip.cycles ?: "n/a"} soh=${s.chip.soh ?: "n/a"}")
@@ -1208,6 +1221,7 @@ class AppRepo private constructor(context: Context) {
         return f
     }
 
+    @Synchronized
     fun reloadFromPrefs() {
         Calc.useFahrenheit = prefs.useFahrenheit
         readings = Reading.decode(prefs.readings)
@@ -1224,6 +1238,7 @@ class AppRepo private constructor(context: Context) {
         recompute()
     }
 
+    @Synchronized
     fun clearSessionsOnly() {
         sessions = emptyList()
         activeSession = null
@@ -1232,6 +1247,7 @@ class AppRepo private constructor(context: Context) {
         recompute()
     }
 
+    @Synchronized
     fun resetAllData(includeSetup: Boolean = false) {
         prefs.sessions = "[]"
         prefs.readings = ""

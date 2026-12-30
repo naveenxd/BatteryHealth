@@ -153,16 +153,17 @@ fun HealthScreen(
                                 icon = Icons.Rounded.Bolt
                             )
                         } else if (h.healthPct != null) {
-                            val badge = when {
-                                h.healthPct >= 90 -> "Like New"
-                                h.healthPct >= 80 -> "Healthy"
-                                else -> "Degraded"
+                            val badge = Calc.healthBadge(h)
+                            val badgeIcon = when (badge) {
+                                "Preliminary", "Mixed" -> Icons.Rounded.Info
+                                "Degraded" -> Icons.Rounded.WarningAmber
+                                else -> Icons.Rounded.CheckCircle
                             }
                             Pill(
                                 text = badge,
                                 container = heroInk.copy(alpha = 0.14f),
                                 content = heroInk,
-                                icon = if (h.healthPct >= 80) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber
+                                icon = badgeIcon
                             )
                         } else {
                             Pill(
@@ -262,7 +263,11 @@ fun HealthScreen(
                     "Limit ${prefs.chargeLimit}% · hit 100% once"
                 h.healthPct != null && h.methods.isNotEmpty() -> {
                     val count = h.methods.count { it.included }
-                    "$count ${if (count == 1) "method" else "methods"} counted"
+                    if (!Calc.hasDirectHealthMethod(h) && count == 1) {
+                        "Low confidence · charge to 100% once"
+                    } else {
+                        "$count ${if (count == 1) "method" else "methods"} counted"
+                    }
                 }
                 else -> "Tap to inspect methods"
             }

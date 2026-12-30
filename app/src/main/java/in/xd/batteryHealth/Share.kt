@@ -143,7 +143,13 @@ object Sharing {
         val pctPaint = paint(124f, ink, true).apply { textAlign = Paint.Align.CENTER }
         c.drawText(pctText, cx, cy + 36f, pctPaint)
         val subPaint = paint(34f, muted).apply { textAlign = Paint.Align.CENTER }
-        c.drawText(if (h.direct) "Direct · 100%" else if (h.estimate) "Estimated" else "Combined", cx, cy + 92f, subPaint)
+        val cardSubtitle = when {
+            h.direct -> "Direct · 100%"
+            h.estimate -> "Estimated"
+            !Calc.hasDirectHealthMethod(h) && h.methods.count { it.included } == 1 -> "Preliminary · 1 method"
+            else -> "Combined"
+        }
+        c.drawText(cardSubtitle, cx, cy + 92f, subPaint)
 
         val capStr = "${Calc.fmtInt(h.capacityInt ?: 0)} of ${Calc.fmtInt(h.originalMah?.roundToInt() ?: 0)} mAh"
         c.drawText(capStr, cx, 780f, paint(50f, ink, true).apply { textAlign = Paint.Align.CENTER })

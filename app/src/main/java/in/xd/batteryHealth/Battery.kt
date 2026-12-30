@@ -38,6 +38,18 @@ object BatteryReader {
         return if (scaled in 500.0..30_000.0) scaled.roundToInt() else null
     }
 
+    /** Normalizes driver voltage to millivolts, rejecting corrupt/truncated values (e.g. raw Volts like `3`). */
+    internal fun normalizeVoltageMv(raw: Long?): Int? {
+        if (raw == null || raw <= 0L) return null
+        val mv = if (raw > 100_000L) raw / 1000L else raw
+        return if (mv in 1_500L..15_000L) mv.toInt() else null
+    }
+
+    private fun firstValidVoltageMv(vararg paths: String): Int? {
+        for (p in paths) normalizeVoltageMv(readLong(p))?.let { return it }
+        return null
+    }
+
     fun readChip(intent: Intent? = null): ChipInfo {
         val full = scaleMah(firstLong(
             "/sys/class/power_supply/battery/charge_full",
@@ -152,14 +164,14 @@ object BatteryReader {
             ?: bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
         val plug = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val rawVolt = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.takeIf { it > 0 }
-        val voltage = (rawVolt?.let { if (it > 100_000) it / 1000 else it })
-            ?: firstLong(
+        val voltage = normalizeVoltageMv(rawVolt?.toLong())
+            ?: firstValidVoltageMv(
                 "/sys/class/power_supply/battery/voltage_now",
                 "/sys/class/oplus_chg/battery/battery_vol",
                 "/sys/class/power_supply/bms/voltage_now",
                 "/sys/class/power_supply/battery/batt_vol",
                 "/sys/class/oplus_chg/battery/battery_voltage"
-            )?.let { (if (it > 100_000) it / 1000 else it).toInt() }?.takeIf { it > 0 }
+            )
         val tempRaw = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
         val temp: Double? = if (tempRaw != Int.MIN_VALUE) {
             val t = tempRaw / 10.0
@@ -188,7 +200,8 @@ object BatteryReader {
             level = level, status = status, plug = plug, voltageMv = voltage, tempC = temp,
             counterMah = counter, currentMa = currentMa, rawCurrentUa = rawCurrent?.toLong(),
             technology = tech, healthFlag = healthFlag, capacityMah = original, chip = chip,
-            cells = detectedCells, ts = System.currentTimeMillis(), etaPhoneMs = eta
+            cells = detectedCells, ts = System.currentTimeMillis(), etaPhoneMs = eta,
+            rawVoltage = rawVolt
         )
     }
 }
@@ -239,16 +252,27 @@ object Calc {
     fun fmtDateTime(ts: Long): String = if (ts <= 0) "—" else SimpleDateFormat("d MMM · h:mm a", Locale.US).format(Date(ts))
     fun fmtShortDate(ts: Long): String = if (ts <= 0) "—" else SimpleDateFormat("d MMM", Locale.US).format(Date(ts))
     fun fmtMonthYear(ts: Long): String = if (ts <= 0) "—" else SimpleDateFormat("MMMM yyyy", Locale.US).format(Date(ts))
-    fun fmtRelativeDayTime(ts: Long): String {
+    fun fmtRelativeDayTime(ts: Long, nowMs: Long = System.currentTimeMillis()): String {
         if (ts <= 0L) return "—"
         val time = SimpleDateFormat("h:mm a", Locale.US).format(Date(ts)).lowercase(Locale.US)
-        val now = Calendar.getInstance()
-        val target = Calendar.getInstance().apply { timeInMillis = ts }
-        val sameYear = now.get(Calendar.YEAR) == target.get(Calendar.YEAR)
-        val dayDiff = now.get(Calendar.DAY_OF_YEAR) - target.get(Calendar.DAY_OF_YEAR)
-        return when {
-            sameYear && dayDiff == 0 -> "Today, $time"
-            sameYear && dayDiff == 1 -> "Yesterday, $time"
+        val now = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val target = Calendar.getInstance().apply {
+            timeInMillis = ts
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val dayDiff = round((now.timeInMillis - target.timeInMillis) / 86_400_000.0).toInt()
+        return when (dayDiff) {
+            0 -> "Today, $time"
+            1 -> "Yesterday, $time"
             else -> "${SimpleDateFormat("d MMM", Locale.US).format(Date(ts))}, $time"
         }
     }
@@ -417,6 +441,22 @@ object Calc {
             else -> HealthResult(
                 null, null, original, "Charge to 100% to measure", "", emptyList(), tooLow = true
             )
+        }
+    }
+
+    fun hasDirectHealthMethod(h: HealthResult): Boolean =
+        h.direct || h.methods.any { it.included && (it.name == "Battery Chip" || it.name == "Full-Charge Readings") }
+
+    fun healthBadge(h: HealthResult): String {
+        val pct = h.healthPct ?: return if (h.tooLow) "Below 50%" else "Calibrating"
+        if (h.methods.isNotEmpty() && h.confidence.startsWith("Methods Disagree")) return "Mixed"
+        if (!hasDirectHealthMethod(h) && (h.estimate || h.confidence.startsWith("Low Confidence") || pct > 100.0)) {
+            return "Preliminary"
+        }
+        return when {
+            pct >= 90.0 -> "Like New"
+            pct >= 80.0 -> "Healthy"
+            else -> "Degraded"
         }
     }
 
