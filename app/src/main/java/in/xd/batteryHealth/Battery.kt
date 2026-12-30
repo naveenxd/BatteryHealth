@@ -478,6 +478,15 @@ object Calc {
     fun hasDirectHealthMethod(h: HealthResult): Boolean =
         h.direct || h.methods.any { it.included && (it.name == "Battery Chip" || it.name == "Full-Charge Readings") }
 
+    /** Flags readings in the latest 7 valid full-charge entries that deviate >6% from their median. */
+    fun outlierReadingTimestamps(readings: List<Reading>): Set<Long> {
+        val recent = readings.sortedBy { it.ts }.filter { it.mah in 500..30_000 }.takeLast(7)
+        if (recent.size < 3) return emptySet()
+        val med = median(recent.map { it.mah.toDouble() })
+        if (med <= 0.0) return emptySet()
+        return recent.filter { abs(it.mah - med) > med * 0.06 }.map { it.ts }.toSet()
+    }
+
     fun healthBadge(h: HealthResult): String {
         val pct = h.healthPct ?: return if (h.tooLow) "Below 50%" else "Calibrating"
         if (h.methods.isNotEmpty() && h.confidence.startsWith("Methods Disagree")) return "Mixed"

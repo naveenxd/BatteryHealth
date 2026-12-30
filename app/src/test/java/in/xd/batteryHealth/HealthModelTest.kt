@@ -165,4 +165,16 @@ class HealthModelTest {
         )
         assertEquals("Mixed", Calc.healthBadge(disagree))
     }
+
+    @Test
+    fun outlierReadingTimestampsFlagsEntriesOverSixPercentFromMedian() {
+        val readings = listOf(
+            Reading(1_000L, 4800),
+            Reading(2_000L, 4820),
+            Reading(3_000L, 4790),
+            Reading(4_000L, 5350) // >6% above ~4810 median
+        )
+        assertEquals(setOf(4_000L), Calc.outlierReadingTimestamps(readings))
+        assertTrue(Calc.outlierReadingTimestamps(readings.take(2)).isEmpty())
+    }
 }

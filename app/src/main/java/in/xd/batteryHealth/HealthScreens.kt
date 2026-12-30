@@ -718,6 +718,7 @@ fun HealthHistoryScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
 fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
     repo.uiVersion
     val readings = repo.readings.sortedByDescending { it.ts }
+    val outliers = remember(readings) { Calc.outlierReadingTimestamps(readings) }
     val orig = repo.health.originalMah ?: repo.snapshot.capacityMah?.toDouble()
     var confirm by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Reading?>(null) }
@@ -741,15 +742,16 @@ fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
+                        val isOutlier = r.ts in outliers
                         Text(
                             "${Calc.fmtInt(r.mah)} mAh",
                             style = MaterialTheme.typography.titleMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            Calc.fmtDateTime(r.ts),
+                            if (isOutlier) "${Calc.fmtDateTime(r.ts)} · >6% off median" else Calc.fmtDateTime(r.ts),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isOutlier) batteryColors.caution else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     orig?.takeIf { it > 0 }?.let {
