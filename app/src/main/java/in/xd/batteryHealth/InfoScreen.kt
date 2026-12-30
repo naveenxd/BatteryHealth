@@ -143,6 +143,14 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 InfoHeroChip("Current", s.currentMa?.let { "${Calc.fmtNumber(abs(it), 0)} mA" } ?: "—", Modifier.weight(1f))
                 InfoHeroChip("Temp", s.tempC?.let { Calc.fmtTempShort(it) } ?: "—", Modifier.weight(1f))
             }
+            if (s.voltageMv == null && s.rawVoltage != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Power unavailable — phone reported raw voltage ${s.rawVoltage}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                )
+            }
         }
 
         // Bento Row: Charge Counter + Cycles
