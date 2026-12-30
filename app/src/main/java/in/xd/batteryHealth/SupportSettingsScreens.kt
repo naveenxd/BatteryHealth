@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -49,6 +50,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
@@ -99,6 +103,8 @@ fun DiagnosticsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit)
     repo.uiVersion
     val context = LocalContext.current
     val prefs = repo.prefs
+    val scope = rememberCoroutineScope()
+    var bundling by remember { mutableStateOf(false) }
     val text = remember(repo.uiVersion) { repo.buildDiagnostics() }
 
     SubScreen(title = "Diagnostics", subtitle = "${Build.MODEL} · Android ${Build.VERSION.RELEASE}", onBack = onBack) {
@@ -111,6 +117,23 @@ fun DiagnosticsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit)
                 Sharing.copy(context, "diagnostics", text); repo.showNotice("Copied")
             })
         }
+        Spacer(Modifier.height(8.dp))
+        TonalButton(
+            text = if (bundling) "Creating bundle…" else "Export diagnostics + CSV bundle (.zip)",
+            icon = Icons.Rounded.Download,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (bundling) return@TonalButton
+                scope.launch {
+                    bundling = true
+                    val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportDiagnosticsBundleZip(context, repo) } }
+                    bundling = false
+                    res.onSuccess { zip ->
+                        runCatching { Sharing.shareFile(context, zip, "application/zip", "Share diagnostics bundle") }
+                    }.onFailure { repo.showNotice("Could not create bundle") }
+                }
+            }
+        )
         SectionLabel("Calibration & info")
         GroupedContainer(4) { i, shape ->
             when (i) {

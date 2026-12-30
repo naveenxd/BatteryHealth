@@ -4,9 +4,12 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 data class BackupSummary(
     val readings: Int,
@@ -287,4 +290,23 @@ object BackupManager {
 
     fun exportReadingsCsv(context: Context, repo: AppRepo): File =
         writeShareCsv(context, "readings", buildReadingsCsv(repo.readings, repo.snapshot.capacityMah))
+
+    fun exportDiagnosticsBundleZip(context: Context, repo: AppRepo): File {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val zipFile = File(dir, "battery-health-bundle-$stamp.zip")
+        ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+            fun addText(name: String, content: String) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            addText("diagnostics.txt", repo.buildDiagnostics())
+            if (repo.sessions.isNotEmpty()) addText("charges.csv", buildSessionsCsv(repo.sessions))
+            if (repo.discharges.isNotEmpty()) addText("discharges.csv", buildDischargesCsv(repo.discharges))
+            if (repo.nights.isNotEmpty()) addText("nights.csv", buildNightsCsv(repo.nights))
+            if (repo.readings.isNotEmpty()) addText("readings.csv", buildReadingsCsv(repo.readings, repo.snapshot.capacityMah))
+        }
+        return zipFile
+    }
 }
