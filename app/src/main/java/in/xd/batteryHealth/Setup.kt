@@ -418,7 +418,7 @@ fun SetupFlow(repo: AppRepo, onDone: () -> Unit) {
                         notifBlocked = notifBlocked || Build.VERSION.SDK_INT < 33,
                         onEnableNotifications = ::requestOrManageNotifications,
                         onOpenUsage = { openUsageAccess(context) },
-                        onOpenBatterySettings = { openAppBatterySettings(context) },
+                        onOpenBatterySettings = { openAppBatterySettings(context, preferDirectDialog = !batteryFree) },
                         onToggleMonitor = {
                             if (monitorOn) {
                                 repo.setMonitor(false)

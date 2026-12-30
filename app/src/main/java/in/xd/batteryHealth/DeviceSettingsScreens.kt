@@ -206,7 +206,16 @@ fun openAppNotificationSettings(context: Context) {
     if (!opened) openAppBatterySettings(context)
 }
 
-fun openAppBatterySettings(context: Context) {
+fun openAppBatterySettings(context: Context, preferDirectDialog: Boolean = false) {
+    if (preferDirectDialog && !isIgnoringBatteryOptimizations(context)) {
+        val dialogOpened = runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.isSuccess
+        if (dialogOpened) return
+    }
     val opened = runCatching {
         context.startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
@@ -341,7 +350,7 @@ fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> U
                     subtitle = if (batteryFree) "Unrestricted" else "Set Unrestricted to keep logging overnight",
                     value = if (batteryFree) "OK" else "Open",
                     icon = Icons.Rounded.BatteryChargingFull,
-                    onClick = { openAppBatterySettings(context) }
+                    onClick = { openAppBatterySettings(context, preferDirectDialog = !batteryFree) }
                 )
                 else -> GroupedActionTile(
                     "Channel settings", shape,
