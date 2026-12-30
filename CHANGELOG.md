@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.9.1] - 2026-12-30
+
+### Fixed
+- **Dual-cell trickle charging watt spikes (e.g. `426.8 W`)**: auto-latches µA current scaling (`autoCurrentMicro`) once a device reports `|raw current| > 100,000` and scales implausible `> 240 W` single reads to µA so low trickle dips on dual-cell tablets stay accurate instead of spiking 1,000×.
+
+### Changed
+- **Balanced tablet Health Bento grid**: redesigned the wide-screen **Health** tab into two aligned `1.15 : 1` Bento rows with zero dead space regardless of learned cards (`0`, `1`, or `2`), a flush `Details` card header with nested `surfaceContainer` tiles, and matching top/bottom card edges.
+- **Richer tablet History List-Detail**: added selected-row highlight borders across all 4 filter tabs (`All`, `Charges`, `Drains`, `Nights`), hid inline expand chevrons in `twoPane` mode, added early live-charge stats fallback when `< 2` samples exist, enriched **Night** previews with a 2×2 stat grid, and enriched **Discharge** previews with a 2×2 stat grid, a 3-color **Screen / Awake / Deep** breakdown bar, and top draining apps.
+
 ## [v1.9.0] - 2026-12-30
 
 ### Added
