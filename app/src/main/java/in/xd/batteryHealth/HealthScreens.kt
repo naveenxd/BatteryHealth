@@ -392,7 +392,7 @@ fun HealthScreen(
                 iconVec = Icons.Rounded.Favorite,
                 value = care.score?.toString() ?: "—",
                 unit = if (care.score != null) "/100" else null,
-                sub = if (care.score != null) care.label else "Need ${3 - care.sessionsCount} more charges",
+                sub = if (care.score != null) care.label else "Need ${Calc.plural(3 - care.sessionsCount, "more charge", "more charges")}",
                 accentColor = careAccent,
                 sharedKey = "tile_care",
                 modifier = Modifier.weight(1f),
