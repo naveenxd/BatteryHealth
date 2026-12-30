@@ -422,7 +422,7 @@ private fun FontStyleCard(
         Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AppFontStyle.entries.forEach { font ->
                 val isSel = font.id == selected
@@ -434,7 +434,7 @@ private fun FontStyleCard(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(font.id)
                         }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 11.dp, vertical = 8.dp)
                 ) {
                     Text(
                         font.shortLabel,

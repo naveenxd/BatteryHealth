@@ -452,23 +452,25 @@ private fun buildFontTypography(style: AppFontStyle): Typography {
     if (style == AppFontStyle.Flex) return AppTypography
     val body = style.bodyFamily
     val display = style.displayFamily
-    val monoScale = if (style == AppFontStyle.Mono) 0.92f else 1f
+    val displayScale = if (style == AppFontStyle.Mono) 0.80f else 1f
+    val titleScale = if (style == AppFontStyle.Mono) 0.86f else 1f
+    val bodyScale = if (style == AppFontStyle.Mono) 0.90f else 1f
     return Typography(
-        displayLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (57f * monoScale).sp, lineHeight = 60.sp, letterSpacing = (-1.1).sp, fontFeatureSettings = "tnum"),
-        displayMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (44f * monoScale).sp, lineHeight = 48.sp, letterSpacing = (-0.7).sp, fontFeatureSettings = "tnum"),
-        displaySmall = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (36f * monoScale).sp, lineHeight = 40.sp, letterSpacing = (-0.4).sp, fontFeatureSettings = "tnum"),
-        headlineLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (32f * monoScale).sp, lineHeight = 36.sp, letterSpacing = (-0.25).sp),
-        headlineMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (26f * monoScale).sp, lineHeight = 32.sp, letterSpacing = (-0.15).sp),
-        headlineSmall = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (22f * monoScale).sp, lineHeight = 28.sp),
-        titleLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (20f * monoScale).sp, lineHeight = 26.sp),
-        titleMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (16f * monoScale).sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
-        titleSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (14f * monoScale).sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-        bodyLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (15f * monoScale).sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
-        bodyMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (14f * monoScale).sp, lineHeight = 20.sp, letterSpacing = 0.15.sp),
-        bodySmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (12f * monoScale).sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
-        labelLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (14f * monoScale).sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
-        labelMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (12f * monoScale).sp, lineHeight = 16.sp, letterSpacing = 0.35.sp),
-        labelSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium, fontSize = (11f * monoScale).sp, lineHeight = 14.sp, letterSpacing = 0.35.sp)
+        displayLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (57f * displayScale).sp, lineHeight = (60f * displayScale).sp, letterSpacing = (-1.1).sp, fontFeatureSettings = "tnum"),
+        displayMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (44f * displayScale).sp, lineHeight = (48f * displayScale).sp, letterSpacing = (-0.7).sp, fontFeatureSettings = "tnum"),
+        displaySmall = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (36f * displayScale).sp, lineHeight = (40f * displayScale).sp, letterSpacing = (-0.4).sp, fontFeatureSettings = "tnum"),
+        headlineLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (32f * displayScale).sp, lineHeight = (36f * displayScale).sp, letterSpacing = (-0.25).sp),
+        headlineMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (26f * displayScale).sp, lineHeight = (32f * displayScale).sp, letterSpacing = (-0.15).sp),
+        headlineSmall = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (22f * displayScale).sp, lineHeight = (28f * displayScale).sp),
+        titleLarge = TextStyle(fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = (20f * titleScale).sp, lineHeight = (26f * titleScale).sp),
+        titleMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (16f * titleScale).sp, lineHeight = (22f * titleScale).sp, letterSpacing = 0.05.sp),
+        titleSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (14f * titleScale).sp, lineHeight = (20f * titleScale).sp, letterSpacing = 0.05.sp),
+        bodyLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (15f * bodyScale).sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
+        bodyMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (14f * bodyScale).sp, lineHeight = 20.sp, letterSpacing = 0.15.sp),
+        bodySmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = (12f * bodyScale).sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
+        labelLarge = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (14f * bodyScale).sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
+        labelMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = (12f * bodyScale).sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
+        labelSmall = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium, fontSize = (11f * bodyScale).sp, lineHeight = 14.sp, letterSpacing = 0.3.sp)
     )
 }
 

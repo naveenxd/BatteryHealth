@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -323,28 +325,28 @@ fun HealthScreen(
         // Learned Charge / Battery Life Summary Row (appears once learned from history)
         if (avgLifeHrs != null || fullChargeMs != null) {
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (avgLifeHrs != null) {
                     val hrs = avgLifeHrs.roundToInt().coerceAtLeast(1)
                     val label = if (hrs >= 48) "${hrs / 24}d ${hrs % 24}h" else "${hrs}h"
                     MetricCard(
-                        label = "Full battery lasts",
+                        label = "Full lasts",
                         iconVec = Icons.Rounded.Schedule,
                         value = "~$label",
                         sub = "Avg from recent gaps",
                         accentColor = sem.discharging,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { open("tab_discharging") }
                     )
                 }
                 if (fullChargeMs != null) {
                     MetricCard(
-                        label = "Full charge takes",
+                        label = "Full charge",
                         iconVec = Icons.Rounded.Bolt,
                         value = "~${Calc.fmtDurationCompact(fullChargeMs)}",
-                        sub = "0→100% learned pace",
+                        sub = "0→100% avg pace",
                         accentColor = sem.charging,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { open("charge_history") }
                     )
                 }
