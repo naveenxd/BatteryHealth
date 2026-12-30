@@ -143,6 +143,37 @@ object BatteryReader {
         limit.takeIf { it in 50..99 }
     }.getOrNull()
 
+    fun readRawChargeCounter(context: Context): Long? = runCatching {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val raw = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        if (raw == Long.MIN_VALUE || raw == Long.MAX_VALUE) null else raw
+    }.getOrNull()
+
+    fun probeSensorNodes(): Pair<Int, List<Pair<String, String>>> {
+        val paths = listOf(
+            "/sys/class/power_supply/battery/voltage_now",
+            "/sys/class/oplus_chg/battery/battery_vol",
+            "/sys/class/oplus_chg/battery/battery_voltage",
+            "/sys/class/power_supply/bms/voltage_now",
+            "/sys/class/power_supply/battery/current_now",
+            "/sys/class/power_supply/battery/charge_full",
+            "/sys/class/power_supply/battery/charge_full_design",
+            "/sys/class/power_supply/battery/cycle_count",
+            "/sys/class/power_supply/battery/batt_soh"
+        )
+        val readable = mutableListOf<Pair<String, String>>()
+        for (p in paths) {
+            val value = runCatching {
+                val f = File(p)
+                if (f.canRead()) f.readText().trim().take(32) else null
+            }.getOrNull()
+            if (!value.isNullOrEmpty()) {
+                readable.add(p.removePrefix("/sys/class/") to value)
+            }
+        }
+        return paths.size to readable
+    }
+
     fun readChargeCounterUah(context: Context, level: Int?): Long? = runCatching {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val raw = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)

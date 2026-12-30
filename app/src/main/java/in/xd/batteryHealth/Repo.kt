@@ -1208,6 +1208,18 @@ class AppRepo private constructor(context: Context) {
         sb.appendLine("Sessions saved: ${sessions.size} · readings: ${readings.size} · discharges: ${discharges.size}")
         sb.appendLine("Monitor: ${prefs.monitor} · Advanced stats: ${advancedStats?.source ?: "none"}")
         sb.appendLine()
+        sb.appendLine("— Raw sensors —")
+        sb.appendLine("EXTRA_VOLTAGE raw: ${s.rawVoltage ?: "n/a"}")
+        sb.appendLine("CURRENT_NOW raw: ${s.rawCurrentUa ?: "n/a"}")
+        sb.appendLine("CHARGE_COUNTER raw: ${BatteryReader.readRawChargeCounter(appContext) ?: "n/a"}")
+        val (totalNodes, readableNodes) = BatteryReader.probeSensorNodes()
+        if (readableNodes.isEmpty()) {
+            sb.appendLine("Sysfs readable (0/$totalNodes): none (blocked)")
+        } else {
+            sb.appendLine("Sysfs readable (${readableNodes.size}/$totalNodes):")
+            readableNodes.forEach { (node, value) -> sb.appendLine("  $node = $value") }
+        }
+        sb.appendLine()
         sb.appendLine("— Diagnostics log —")
         sb.append(prefs.diagLog.takeLast(6000))
         return sb.toString()
