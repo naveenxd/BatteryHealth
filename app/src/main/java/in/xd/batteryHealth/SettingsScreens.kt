@@ -2,6 +2,7 @@ package `in`.xd.batteryHealth
 
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -451,49 +452,81 @@ private fun FontStyleCard(
 @Composable
 private fun AccentPresetRow(selected: Int, shape: androidx.compose.ui.graphics.Shape, onSelect: (Int) -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val curPreset = AccentPreset.fromId(selected)
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(vertical = 14.dp)
     ) {
-        Text("Accent color", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Accent color", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            Text(curPreset.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             AccentPreset.entries.forEach { preset ->
                 val isSel = selected == preset.id
                 Column(
                     Modifier
-                        .weight(1f)
+                        .width(60.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(preset.id)
                         }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(preset.swatch)
                             .border(
-                                width = if (isSel) 2.5.dp else 0.dp,
-                                color = if (isSel) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                width = if (isSel) 2.5.dp else 1.dp,
+                                color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                 shape = CircleShape
                             ),
                         contentAlignment = Alignment.Center
                     ) {
+                        if (preset.isMono) {
+                            Canvas(Modifier.size(36.dp)) {
+                                drawArc(
+                                    color = Color(0xFF1A1C20),
+                                    startAngle = 90f, sweepAngle = 180f, useCenter = true
+                                )
+                                drawArc(
+                                    color = Color(0xFFF2F3F5),
+                                    startAngle = -90f, sweepAngle = 180f, useCenter = true
+                                )
+                            }
+                        } else {
+                            Box(Modifier.size(36.dp).background(preset.swatch))
+                        }
                         if (isSel) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            if (preset.isMono) {
+                                Box(
+                                    Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(13.dp))
+                                }
+                            } else {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(5.dp))
                     Text(
                         preset.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

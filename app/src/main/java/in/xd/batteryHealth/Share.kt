@@ -70,10 +70,12 @@ object Sharing {
         } else {
             when (preset) {
                 AccentPreset.Sapphire -> if (isDark) Color.rgb(175, 198, 255) else Color.rgb(35, 91, 199)
-                AccentPreset.Indigo -> if (isDark) Color.rgb(194, 192, 255) else Color.rgb(83, 74, 224)
-                AccentPreset.Coral -> if (isDark) Color.rgb(255, 180, 163) else Color.rgb(184, 69, 49)
-                AccentPreset.Amber -> if (isDark) Color.rgb(255, 186, 92) else Color.rgb(155, 95, 0)
-                AccentPreset.Teal -> if (isDark) Color.rgb(122, 216, 202) else Color.rgb(0, 106, 96)
+                AccentPreset.Mono -> if (isDark) Color.rgb(229, 231, 235) else Color.rgb(29, 31, 35)
+                AccentPreset.Crimson -> if (isDark) Color.rgb(255, 177, 197) else Color.rgb(184, 23, 71)
+                AccentPreset.Lime -> if (isDark) Color.rgb(174, 231, 79) else Color.rgb(72, 121, 14)
+                AccentPreset.Iris -> if (isDark) Color.rgb(210, 188, 255) else Color.rgb(109, 40, 217)
+                AccentPreset.Copper -> if (isDark) Color.rgb(255, 182, 147) else Color.rgb(180, 62, 14)
+                AccentPreset.Lagoon -> if (isDark) Color.rgb(112, 215, 238) else Color.rgb(14, 116, 144)
             }
         }
 

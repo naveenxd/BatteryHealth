@@ -124,13 +124,15 @@ enum class AppFontStyle(val id: Int, val shortLabel: String, val fullLabel: Stri
 
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
-// ── Accent Presets (Default: Sapphire Blue — clean, non-green) ───────────────
-enum class AccentPreset(val id: Int, val label: String, val swatch: Color) {
-    Sapphire(0, "Sapphire", Color(0xFF3367D6)),
-    Indigo(1, "Indigo", Color(0xFF635BFF)),
-    Coral(2, "Coral", Color(0xFFD95B43)),
-    Amber(3, "Amber", Color(0xFFC97B10)),
-    Teal(4, "Teal", Color(0xFF00796B));
+// ── Accent Presets (Curated unique palette + pure Monochrome) ────────────────
+enum class AccentPreset(val id: Int, val label: String, val swatch: Color, val isMono: Boolean = false) {
+    Sapphire(0, "Sapphire", Color(0xFF2E66E8)),
+    Mono(1, "Mono", Color(0xFF26292E), isMono = true),
+    Crimson(2, "Crimson", Color(0xFFC81D4E)),
+    Lime(3, "Lime", Color(0xFF5D9212)),
+    Iris(4, "Iris", Color(0xFF6D28D9)),
+    Copper(5, "Copper", Color(0xFFC2410C)),
+    Lagoon(6, "Lagoon", Color(0xFF0E7490));
 
     companion object {
         fun fromId(id: Int): AccentPreset = entries.firstOrNull { it.id == id } ?: Sapphire
@@ -152,61 +154,89 @@ private fun staticLightScheme(preset: AccentPreset): ColorScheme = when (preset)
         surfaceContainer = Color(0xFFE8ECF4), surfaceContainerHigh = Color(0xFFE1E6F0),
         surfaceContainerHighest = Color(0xFFDAE0EC), outline = Color(0xFF717888), outlineVariant = Color(0xFFC3C9D8)
     )
-    AccentPreset.Indigo -> lightColorScheme(
-        primary = Color(0xFF534AE0), onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFE2DFFF), onPrimaryContainer = Color(0xFF140066),
-        secondary = Color(0xFF5B5972), onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFE0DCF8), onSecondaryContainer = Color(0xFF18162C),
+    AccentPreset.Mono -> lightColorScheme(
+        primary = Color(0xFF1B1D21), onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE2E4E8), onPrimaryContainer = Color(0xFF121316),
+        secondary = Color(0xFF4C5057), onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFEAECEF), onSecondaryContainer = Color(0xFF181A1E),
+        tertiary = Color(0xFF34373D), onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFDADDE2), onTertiaryContainer = Color(0xFF111214),
+        background = Color(0xFFF7F7F8), onBackground = Color(0xFF141517),
+        surface = Color(0xFFF7F7F8), onSurface = Color(0xFF141517),
+        surfaceVariant = Color(0xFFE3E5E8), onSurfaceVariant = Color(0xFF484B52),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF0F1F3),
+        surfaceContainer = Color(0xFFEAECEF), surfaceContainerHigh = Color(0xFFE3E5E9),
+        surfaceContainerHighest = Color(0xFFDCDFE4), outline = Color(0xFF71757D), outlineVariant = Color(0xFFC8CCD3)
+    )
+    AccentPreset.Crimson -> lightColorScheme(
+        primary = Color(0xFFB81747), onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFD9E1), onPrimaryContainer = Color(0xFF3F0014),
+        secondary = Color(0xFF74565D), onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFFFD9E0), onSecondaryContainer = Color(0xFF2B151B),
+        tertiary = Color(0xFF7B5630), onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFFFDCC1), onTertiaryContainer = Color(0xFF2D1600),
+        background = Color(0xFFFDF6F7), onBackground = Color(0xFF211518),
+        surface = Color(0xFFFDF6F7), onSurface = Color(0xFF211518),
+        surfaceVariant = Color(0xFFF3DDE2), onSurfaceVariant = Color(0xFF534146),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF8EEF0),
+        surfaceContainer = Color(0xFFF2E6E9), surfaceContainerHigh = Color(0xFFECE0E3),
+        surfaceContainerHighest = Color(0xFFE6D9DC), outline = Color(0xFF847277), outlineVariant = Color(0xFFD8C2C7)
+    )
+    AccentPreset.Lime -> lightColorScheme(
+        primary = Color(0xFF48790E), onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFC9F287), onPrimaryContainer = Color(0xFF142700),
+        secondary = Color(0xFF586248), onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFDCE7C6), onSecondaryContainer = Color(0xFF161E0A),
+        tertiary = Color(0xFF34675D), onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFB7ECE0), onTertiaryContainer = Color(0xFF00201A),
+        background = Color(0xFFF8FAF3), onBackground = Color(0xFF171D11),
+        surface = Color(0xFFF8FAF3), onSurface = Color(0xFF171D11),
+        surfaceVariant = Color(0xFFE2E6D5), onSurfaceVariant = Color(0xFF454A3A),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF1F5E9),
+        surfaceContainer = Color(0xFFEBEEE2), surfaceContainerHigh = Color(0xFFE4E8DC),
+        surfaceContainerHighest = Color(0xFFDEE2D5), outline = Color(0xFF747967), outlineVariant = Color(0xFFC6CBB8)
+    )
+    AccentPreset.Iris -> lightColorScheme(
+        primary = Color(0xFF6D28D9), onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE9DDFF), onPrimaryContainer = Color(0xFF23005C),
+        secondary = Color(0xFF615B71), onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFE7DEF9), onSecondaryContainer = Color(0xFF1D192B),
         tertiary = Color(0xFF814C78), onTertiary = Color(0xFFFFFFFF),
         tertiaryContainer = Color(0xFFFFD6F4), onTertiaryContainer = Color(0xFF330A2E),
-        background = Color(0xFFF7F6FC), onBackground = Color(0xFF171620),
-        surface = Color(0xFFF7F6FC), onSurface = Color(0xFF171620),
-        surfaceVariant = Color(0xFFE4E1EF), onSurfaceVariant = Color(0xFF464456),
-        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF0EEF8),
-        surfaceContainer = Color(0xFFEAE8F4), surfaceContainerHigh = Color(0xFFE3E1EE),
-        surfaceContainerHighest = Color(0xFFDCD9E8), outline = Color(0xFF767486), outlineVariant = Color(0xFFC8C5D6)
+        background = Color(0xFFF9F6FD), onBackground = Color(0xFF1B1622),
+        surface = Color(0xFFF9F6FD), onSurface = Color(0xFF1B1622),
+        surfaceVariant = Color(0xFFE6DFF1), onSurfaceVariant = Color(0xFF494356),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF2EEF9),
+        surfaceContainer = Color(0xFFECE7F4), surfaceContainerHigh = Color(0xFFE5DFEE),
+        surfaceContainerHighest = Color(0xFFDFD8E8), outline = Color(0xFF797287), outlineVariant = Color(0xFFCBC3D8)
     )
-    AccentPreset.Coral -> lightColorScheme(
-        primary = Color(0xFFB84531), onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFFDBD2), onPrimaryContainer = Color(0xFF3D0900),
-        secondary = Color(0xFF76564F), onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFFFDAD2), onSecondaryContainer = Color(0xFF2B1510),
-        tertiary = Color(0xFF6B5D2F), onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFF4E1A6), onTertiaryContainer = Color(0xFF231B00),
-        background = Color(0xFFFBF6F5), onBackground = Color(0xFF1F1614),
-        surface = Color(0xFFFBF6F5), onSurface = Color(0xFF1F1614),
-        surfaceVariant = Color(0xFFF1DED9), onSurfaceVariant = Color(0xFF52433F),
-        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF5EEEC),
-        surfaceContainer = Color(0xFFEEE6E4), surfaceContainerHigh = Color(0xFFE8DFDC),
-        surfaceContainerHighest = Color(0xFFE1D7D4), outline = Color(0xFF83736E), outlineVariant = Color(0xFFD6C3BE)
+    AccentPreset.Copper -> lightColorScheme(
+        primary = Color(0xFFB43E0E), onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFDBCC), onPrimaryContainer = Color(0xFF3A0F00),
+        secondary = Color(0xFF76574B), onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFFFDBCC), onSecondaryContainer = Color(0xFF2B160D),
+        tertiary = Color(0xFF6D5D2E), onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFF7E0A5), onTertiaryContainer = Color(0xFF231B00),
+        background = Color(0xFFFDF6F3), onBackground = Color(0xFF211612),
+        surface = Color(0xFFFDF6F3), onSurface = Color(0xFF211612),
+        surfaceVariant = Color(0xFFF3DDD4), onSurfaceVariant = Color(0xFF53423C),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF7EEEA),
+        surfaceContainer = Color(0xFFF1E7E3), surfaceContainerHigh = Color(0xFFEBE1DC),
+        surfaceContainerHighest = Color(0xFFE5DAD5), outline = Color(0xFF84726A), outlineVariant = Color(0xFFD7C2B9)
     )
-    AccentPreset.Amber -> lightColorScheme(
-        primary = Color(0xFF9B5F00), onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFFDDB4), onPrimaryContainer = Color(0xFF311B00),
-        secondary = Color(0xFF6E5B42), onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFF9DEBE), onSecondaryContainer = Color(0xFF261907),
-        tertiary = Color(0xFF4C6545), onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFCEEBC3), onTertiaryContainer = Color(0xFF0B2008),
-        background = Color(0xFFFBF8F2), onBackground = Color(0xFF1E1A13),
-        surface = Color(0xFFFBF8F2), onSurface = Color(0xFF1E1A13),
-        surfaceVariant = Color(0xFFEEE1CE), onSurfaceVariant = Color(0xFF4E4638),
-        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF5F0E7),
-        surfaceContainer = Color(0xFFEEE8DE), surfaceContainerHigh = Color(0xFFE8E1D6),
-        surfaceContainerHighest = Color(0xFFE1D9CD), outline = Color(0xFF7E7565), outlineVariant = Color(0xFFD2C5B2)
-    )
-    AccentPreset.Teal -> lightColorScheme(
-        primary = Color(0xFF006A60), onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFF9AF2E4), onPrimaryContainer = Color(0xFF00201C),
-        secondary = Color(0xFF43645F), onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFC8EAE4), onSecondaryContainer = Color(0xFF05201C),
-        tertiary = Color(0xFF2C5FA1), onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFD6E3FF), onTertiaryContainer = Color(0xFF001C3B),
-        background = Color(0xFFF3F8F7), onBackground = Color(0xFF131D1B),
-        surface = Color(0xFFF3F8F7), onSurface = Color(0xFF131D1B),
-        surfaceVariant = Color(0xFFD9E5E2), onSurfaceVariant = Color(0xFF3E4947),
-        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFECF3F1),
-        surfaceContainer = Color(0xFFE5EEEB), surfaceContainerHigh = Color(0xFFDEE8E5),
-        surfaceContainerHighest = Color(0xFFD7E2DF), outline = Color(0xFF6E7976), outlineVariant = Color(0xFFBECAC7)
+    AccentPreset.Lagoon -> lightColorScheme(
+        primary = Color(0xFF0E7490), onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFB7EEFF), onPrimaryContainer = Color(0xFF001F29),
+        secondary = Color(0xFF47626C), onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFCBE7F2), onSecondaryContainer = Color(0xFF031F27),
+        tertiary = Color(0xFF4D5E91), onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFDCE1FF), onTertiaryContainer = Color(0xFF051A48),
+        background = Color(0xFFF2F9FB), onBackground = Color(0xFF121D21),
+        surface = Color(0xFFF2F9FB), onSurface = Color(0xFF121D21),
+        surfaceVariant = Color(0xFFD8E6EB), onSurfaceVariant = Color(0xFF3E4A4E),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFEBF4F7),
+        surfaceContainer = Color(0xFFE4EEF1), surfaceContainerHigh = Color(0xFFDDE8EC),
+        surfaceContainerHighest = Color(0xFFD6E2E6), outline = Color(0xFF6D7A7E), outlineVariant = Color(0xFFBCCAD0)
     )
 }
 
@@ -226,65 +256,95 @@ private fun staticDarkScheme(preset: AccentPreset): ColorScheme = when (preset) 
         surfaceContainerHighest = Color(0xFF2C3342), outline = Color(0xFF8B92A4), outlineVariant = Color(0xFF3E4556),
         inverseSurface = Color(0xFFE1E6F1), inverseOnSurface = Color(0xFF262C38), inversePrimary = Color(0xFF235BC7)
     )
-    AccentPreset.Indigo -> darkColorScheme(
-        primary = Color(0xFFC2C0FF), onPrimary = Color(0xFF22138A),
-        primaryContainer = Color(0xFF392FC0), onPrimaryContainer = Color(0xFFE2DFFF),
-        secondary = Color(0xFFC4C0DC), onSecondary = Color(0xFF2C2A42),
-        secondaryContainer = Color(0xFF42405A), onSecondaryContainer = Color(0xFFE0DCF8),
+    AccentPreset.Mono -> darkColorScheme(
+        primary = Color(0xFFE5E7EB), onPrimary = Color(0xFF121316),
+        primaryContainer = Color(0xFF2B2E34), onPrimaryContainer = Color(0xFFF1F3F5),
+        secondary = Color(0xFFC4C8CF), onSecondary = Color(0xFF23262B),
+        secondaryContainer = Color(0xFF34383F), onSecondaryContainer = Color(0xFFE5E7EC),
+        tertiary = Color(0xFFD3D6DC), onTertiary = Color(0xFF1E2024),
+        tertiaryContainer = Color(0xFF383C43), onTertiaryContainer = Color(0xFFECEEF1),
+        background = Color(0xFF0F1012), onBackground = Color(0xFFE8EAED),
+        surface = Color(0xFF0F1012), onSurface = Color(0xFFE8EAED),
+        surfaceVariant = Color(0xFF363940), onSurfaceVariant = Color(0xFFBFC3CA),
+        surfaceContainerLowest = Color(0xFF08090A), surfaceContainerLow = Color(0xFF15171A),
+        surfaceContainer = Color(0xFF1B1D21), surfaceContainerHigh = Color(0xFF24272C),
+        surfaceContainerHighest = Color(0xFF2E3138), outline = Color(0xFF8A8E96), outlineVariant = Color(0xFF3B3F47),
+        inverseSurface = Color(0xFFE8EAED), inverseOnSurface = Color(0xFF222428), inversePrimary = Color(0xFF1B1D21)
+    )
+    AccentPreset.Crimson -> darkColorScheme(
+        primary = Color(0xFFFFB1C5), onPrimary = Color(0xFF660024),
+        primaryContainer = Color(0xFF910A37), onPrimaryContainer = Color(0xFFFFD9E1),
+        secondary = Color(0xFFE3BDC6), onSecondary = Color(0xFF422930),
+        secondaryContainer = Color(0xFF5A3F46), onSecondaryContainer = Color(0xFFFFD9E0),
+        tertiary = Color(0xFFEDBF8F), onTertiary = Color(0xFF462A08),
+        tertiaryContainer = Color(0xFF5F3F1B), onTertiaryContainer = Color(0xFFFFDCC1),
+        background = Color(0xFF160E11), onBackground = Color(0xFFEEE0E3),
+        surface = Color(0xFF160E11), onSurface = Color(0xFFEEE0E3),
+        surfaceVariant = Color(0xFF4D3C41), onSurfaceVariant = Color(0xFFD5C1C6),
+        surfaceContainerLowest = Color(0xFF0E080A), surfaceContainerLow = Color(0xFF1E1518),
+        surfaceContainer = Color(0xFF251B1E), surfaceContainerHigh = Color(0xFF2F2428),
+        surfaceContainerHighest = Color(0xFF3A2E32), outline = Color(0xFF9E8A8F), outlineVariant = Color(0xFF503F44),
+        inverseSurface = Color(0xFFEEE0E3), inverseOnSurface = Color(0xFF32272A), inversePrimary = Color(0xFFB81747)
+    )
+    AccentPreset.Lime -> darkColorScheme(
+        primary = Color(0xFFAEE74F), onPrimary = Color(0xFF233F00),
+        primaryContainer = Color(0xFF345B05), onPrimaryContainer = Color(0xFFC9F287),
+        secondary = Color(0xFFC0CAAB), onSecondary = Color(0xFF2A331D),
+        secondaryContainer = Color(0xFF404A31), onSecondaryContainer = Color(0xFFDCE7C6),
+        tertiary = Color(0xFF9BD0C4), onTertiary = Color(0xFF003730),
+        tertiaryContainer = Color(0xFF1A4F46), onTertiaryContainer = Color(0xFFB7ECE0),
+        background = Color(0xFF10130C), onBackground = Color(0xFFE3E7D9),
+        surface = Color(0xFF10130C), onSurface = Color(0xFFE3E7D9),
+        surfaceVariant = Color(0xFF424838), onSurfaceVariant = Color(0xFFC5CBB7),
+        surfaceContainerLowest = Color(0xFF090C06), surfaceContainerLow = Color(0xFF171B13),
+        surfaceContainer = Color(0xFF1D2218), surfaceContainerHigh = Color(0xFF262B20),
+        surfaceContainerHighest = Color(0xFF303629), outline = Color(0xFF8F9582), outlineVariant = Color(0xFF444A39),
+        inverseSurface = Color(0xFFE3E7D9), inverseOnSurface = Color(0xFF2C3125), inversePrimary = Color(0xFF48790E)
+    )
+    AccentPreset.Iris -> darkColorScheme(
+        primary = Color(0xFFD2BCFF), onPrimary = Color(0xFF3A0093),
+        primaryContainer = Color(0xFF5414BC), onPrimaryContainer = Color(0xFFE9DDFF),
+        secondary = Color(0xFFCBC2DC), onSecondary = Color(0xFF332D41),
+        secondaryContainer = Color(0xFF494358), onSecondaryContainer = Color(0xFFE7DEF9),
         tertiary = Color(0xFFE6B5DD), onTertiary = Color(0xFF461E41),
         tertiaryContainer = Color(0xFF63345B), onTertiaryContainer = Color(0xFFFFD6F4),
-        background = Color(0xFF0F0E17), onBackground = Color(0xFFE4E2EE),
-        surface = Color(0xFF0F0E17), onSurface = Color(0xFFE4E2EE),
-        surfaceVariant = Color(0xFF403E52), onSurfaceVariant = Color(0xFFC7C4D8),
-        surfaceContainerLowest = Color(0xFF090810), surfaceContainerLow = Color(0xFF161520),
-        surfaceContainer = Color(0xFF1C1B28), surfaceContainerHigh = Color(0xFF262433),
-        surfaceContainerHighest = Color(0xFF302E3F), outline = Color(0xFF8E8BA1), outlineVariant = Color(0xFF434056),
-        inverseSurface = Color(0xFFE4E2EE), inverseOnSurface = Color(0xFF2A2936), inversePrimary = Color(0xFF534AE0)
+        background = Color(0xFF120E19), onBackground = Color(0xFFE7E1F0),
+        surface = Color(0xFF120E19), onSurface = Color(0xFFE7E1F0),
+        surfaceVariant = Color(0xFF443E52), onSurfaceVariant = Color(0xFFCAC2D8),
+        surfaceContainerLowest = Color(0xFF0B0811), surfaceContainerLow = Color(0xFF191522),
+        surfaceContainer = Color(0xFF1F1A2A), surfaceContainerHigh = Color(0xFF292434),
+        surfaceContainerHighest = Color(0xFF342E40), outline = Color(0xFF938BA2), outlineVariant = Color(0xFF484156),
+        inverseSurface = Color(0xFFE7E1F0), inverseOnSurface = Color(0xFF2E2937), inversePrimary = Color(0xFF6D28D9)
     )
-    AccentPreset.Coral -> darkColorScheme(
-        primary = Color(0xFFFFB4A3), onPrimary = Color(0xFF5F1406),
-        primaryContainer = Color(0xFF8E2B19), onPrimaryContainer = Color(0xFFFFDBD2),
-        secondary = Color(0xFFE4BEB6), onSecondary = Color(0xFF422923),
-        secondaryContainer = Color(0xFF5A3F38), onSecondaryContainer = Color(0xFFFFDAD2),
-        tertiary = Color(0xFFD9C58D), onTertiary = Color(0xFF3B2F06),
-        tertiaryContainer = Color(0xFF52451A), onTertiaryContainer = Color(0xFFF4E1A6),
-        background = Color(0xFF140F0E), onBackground = Color(0xFFEDE0DD),
-        surface = Color(0xFF140F0E), onSurface = Color(0xFFEDE0DD),
-        surfaceVariant = Color(0xFF4B3D39), onSurfaceVariant = Color(0xFFD3C1BC),
-        surfaceContainerLowest = Color(0xFF0D0908), surfaceContainerLow = Color(0xFF1C1615),
-        surfaceContainer = Color(0xFF231C1A), surfaceContainerHigh = Color(0xFF2D2522),
-        surfaceContainerHighest = Color(0xFF382F2C), outline = Color(0xFF9C8B86), outlineVariant = Color(0xFF4E403C),
-        inverseSurface = Color(0xFFEDE0DD), inverseOnSurface = Color(0xFF312826), inversePrimary = Color(0xFFB84531)
+    AccentPreset.Copper -> darkColorScheme(
+        primary = Color(0xFFFFB693), onPrimary = Color(0xFF5D1C00),
+        primaryContainer = Color(0xFF8A2D05), onPrimaryContainer = Color(0xFFFFDBCC),
+        secondary = Color(0xFFE6BEAE), onSecondary = Color(0xFF432A20),
+        secondaryContainer = Color(0xFF5C4034), onSecondaryContainer = Color(0xFFFFDBCC),
+        tertiary = Color(0xFFDAC48B), onTertiary = Color(0xFF3B2F04),
+        tertiaryContainer = Color(0xFF534519), onTertiaryContainer = Color(0xFFF7E0A5),
+        background = Color(0xFF160F0C), onBackground = Color(0xFFEEE0DA),
+        surface = Color(0xFF160F0C), onSurface = Color(0xFFEEE0DA),
+        surfaceVariant = Color(0xFF4E3D37), onSurfaceVariant = Color(0xFFD5C1B9),
+        surfaceContainerLowest = Color(0xFF0E0907), surfaceContainerLow = Color(0xFF1E1613),
+        surfaceContainer = Color(0xFF251C18), surfaceContainerHigh = Color(0xFF2F2521),
+        surfaceContainerHighest = Color(0xFF3A2F2A), outline = Color(0xFF9E8B83), outlineVariant = Color(0xFF504039),
+        inverseSurface = Color(0xFFEEE0DA), inverseOnSurface = Color(0xFF322824), inversePrimary = Color(0xFFB43E0E)
     )
-    AccentPreset.Amber -> darkColorScheme(
-        primary = Color(0xFFFFBA5C), onPrimary = Color(0xFF4A2B00),
-        primaryContainer = Color(0xFF744500), onPrimaryContainer = Color(0xFFFFDDB4),
-        secondary = Color(0xFFDAC3A4), onSecondary = Color(0xFF3B2D18),
-        secondaryContainer = Color(0xFF54432C), onSecondaryContainer = Color(0xFFF9DEBE),
-        tertiary = Color(0xFFB3CFA9), onTertiary = Color(0xFF1F361A),
-        tertiaryContainer = Color(0xFF354D2F), onTertiaryContainer = Color(0xFFCEEBC3),
-        background = Color(0xFF13100B), onBackground = Color(0xFFECE3D6),
-        surface = Color(0xFF13100B), onSurface = Color(0xFFECE3D6),
-        surfaceVariant = Color(0xFF494135), onSurfaceVariant = Color(0xFFD0C3B0),
-        surfaceContainerLowest = Color(0xFF0D0A06), surfaceContainerLow = Color(0xFF1B1710),
-        surfaceContainer = Color(0xFF221D15), surfaceContainerHigh = Color(0xFF2C261D),
-        surfaceContainerHighest = Color(0xFF373026), outline = Color(0xFF998E7C), outlineVariant = Color(0xFF4B4337),
-        inverseSurface = Color(0xFFECE3D6), inverseOnSurface = Color(0xFF302A21), inversePrimary = Color(0xFF9B5F00)
-    )
-    AccentPreset.Teal -> darkColorScheme(
-        primary = Color(0xFF7AD8CA), onPrimary = Color(0xFF003732),
-        primaryContainer = Color(0xFF005048), onPrimaryContainer = Color(0xFF9BF2E4),
-        secondary = Color(0xFFAECDC8), onSecondary = Color(0xFF163531),
-        secondaryContainer = Color(0xFF2C4C48), onSecondaryContainer = Color(0xFFC8EAE4),
-        tertiary = Color(0xFFA8C8FF), onTertiary = Color(0xFF003063),
-        tertiaryContainer = Color(0xFF0D468A), onTertiaryContainer = Color(0xFFD6E3FF),
-        background = Color(0xFF0C1413), onBackground = Color(0xFFDEE7E5),
-        surface = Color(0xFF0C1413), onSurface = Color(0xFFDEE7E5),
-        surfaceVariant = Color(0xFF3B4946), onSurfaceVariant = Color(0xFFBDCAC7),
-        surfaceContainerLowest = Color(0xFF070E0D), surfaceContainerLow = Color(0xFF131D1B),
-        surfaceContainer = Color(0xFF182220), surfaceContainerHigh = Color(0xFF212C2A),
-        surfaceContainerHighest = Color(0xFF2B3735), outline = Color(0xFF879491), outlineVariant = Color(0xFF3C4A47),
-        inverseSurface = Color(0xFFDEE7E5), inverseOnSurface = Color(0xFF253230), inversePrimary = Color(0xFF006A60)
+    AccentPreset.Lagoon -> darkColorScheme(
+        primary = Color(0xFF70D7EE), onPrimary = Color(0xFF003642),
+        primaryContainer = Color(0xFF004E5F), onPrimaryContainer = Color(0xFFB7EEFF),
+        secondary = Color(0xFFB0CBD6), onSecondary = Color(0xFF18343E),
+        secondaryContainer = Color(0xFF304B55), onSecondaryContainer = Color(0xFFCBE7F2),
+        tertiary = Color(0xFFB5C5FF), onTertiary = Color(0xFF1C2F60),
+        tertiaryContainer = Color(0xFF344678), onTertiaryContainer = Color(0xFFDCE1FF),
+        background = Color(0xFF0B1316), onBackground = Color(0xFFDEE7EB),
+        surface = Color(0xFF0B1316), onSurface = Color(0xFFDEE7EB),
+        surfaceVariant = Color(0xFF3A494E), onSurfaceVariant = Color(0xFFBCCAD0),
+        surfaceContainerLowest = Color(0xFF070D0F), surfaceContainerLow = Color(0xFF121C20),
+        surfaceContainer = Color(0xFF172226), surfaceContainerHigh = Color(0xFF212C31),
+        surfaceContainerHighest = Color(0xFF2B373C), outline = Color(0xFF869499), outlineVariant = Color(0xFF3C4B50),
+        inverseSurface = Color(0xFFDEE7EB), inverseOnSurface = Color(0xFF243236), inversePrimary = Color(0xFF0E7490)
     )
 }
 
