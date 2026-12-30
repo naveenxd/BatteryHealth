@@ -360,6 +360,36 @@ fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> U
                 )
             }
         }
+
+        val oemGuide = remember { OemPowerGuide.guideFor(Build.MANUFACTURER) }
+        val monitorHealth = remember(repo.monitorEvents, repo.uiVersion) { OemPowerGuide.computeMonitorHealth(repo.monitorEvents) }
+        SectionLabel("Monitor health & OEM tips")
+        AppCard {
+            val uptimeText = monitorHealth.uptimePct?.let { "${Calc.fmtNumber(it, 1)}% uptime (7d)" } ?: "Collecting uptime…"
+            val killText = if (monitorHealth.killCount7d > 0) {
+                "${Calc.plural(monitorHealth.killCount7d, "system kill")} detected"
+            } else {
+                "No unexpected stops detected"
+            }
+            Text(oemGuide.brandTitle, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "$uptimeText · $killText",
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = if (monitorHealth.killCount7d > 0) batteryColors.caution else batteryColors.healthy
+            )
+            Spacer(Modifier.height(8.dp))
+            oemGuide.steps.forEachIndexed { idx, step ->
+                Text(
+                    "${idx + 1}. $step",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (idx < oemGuide.steps.lastIndex) Spacer(Modifier.height(4.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            TonalButton("Open App info", onClick = { openAppBatterySettings(context) }, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 

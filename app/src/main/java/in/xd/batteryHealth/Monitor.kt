@@ -30,6 +30,7 @@ class MonitorService : Service() {
             try {
                 val repo = AppRepo.get(applicationContext)
                 repo.tick()
+                repo.prefs.putLong("last_monitor_heartbeat_ms", System.currentTimeMillis())
                 pushNotificationIfChanged(repo, force = false)
             } catch (t: Throwable) {
                 AppRepo.get(applicationContext).diag("monitor tick error: ${t.message}")
@@ -117,6 +118,8 @@ class MonitorService : Service() {
         dm?.registerDisplayListener(listener, handler)
 
         handler.post(ticker)
+        repo.prefs.putLong("last_monitor_heartbeat_ms", System.currentTimeMillis())
+        repo.recordMonitorEvent("start", "service created")
         repo.diag("monitor service started")
     }
 
@@ -141,7 +144,9 @@ class MonitorService : Service() {
             runCatching { (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.unregisterDisplayListener(dl) }
         }
         displayListener = null
-        AppRepo.get(applicationContext).diag("monitor service stopped")
+        val repo = AppRepo.get(applicationContext)
+        repo.recordMonitorEvent("stop", "service destroyed")
+        repo.diag("monitor service stopped")
         super.onDestroy()
     }
 
@@ -156,6 +161,14 @@ class MonitorService : Service() {
 class MonitorJob : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         val repo = AppRepo.get(applicationContext)
+        val nowMs = System.currentTimeMillis()
+        if (repo.prefs.monitor) {
+            val lastHb = repo.prefs.getLong("last_monitor_heartbeat_ms", 0L)
+            if (lastHb > 0L && nowMs - lastHb > 25L * 60_000L) {
+                repo.recordMonitorEvent("system_kill", "gap=${(nowMs - lastHb) / 60_000L}m", ts = lastHb + 60_000L)
+                repo.diag("detected monitor gap (${(nowMs - lastHb) / 60_000L}m) — restarting")
+            }
+        }
         repo.tick()
         if (repo.prefs.monitor) startMonitor(applicationContext)
         // 5. Update check every 12h when internet is validated (ETag-cached, notifies once per tag).
@@ -244,6 +257,7 @@ class BootReceiver : BroadcastReceiver() {
         val ctx = context?.applicationContext ?: return
         val prefs = Prefs(ctx)
         if (prefs.monitor) {
+            AppRepo.get(ctx).recordMonitorEvent("boot", intent?.action ?: "boot")
             MonitorJob.schedule(ctx)
             MonitorJob.startMonitor(ctx)
         }
