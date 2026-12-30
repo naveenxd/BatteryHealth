@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.9.0] - 2026-12-30
+
+### Added
+- **Android 11 support (`minSdk 30`)**: lowered minimum requirement from Android 12L to Android 11 with API 31+ guards for splash screens, dynamic widget tints, `PendingIntent` mutability, and `PackageInstaller.setRequireUserAction` — runtime-tested on both Android 11 (API 30) and Android 14 (API 34).
+- **WAL-mode SQLite storage (`BatteryDb`)**: migrated logs, readings, sessions, discharges, overnight records, tests, and timeline points from capped `SharedPreferences` JSON blobs into an indexed WAL-mode SQLite database with automatic one-time migration and zero data loss.
+- **Bundled typography & mini-hero preview**: added **Space Grotesk**, **Plus Jakarta Sans**, and **JetBrains Mono** alongside **Google Sans Flex** and **System** in **Settings → Appearance**, with a redesigned `FontStyleCard` mini-hero preview and all 5 font chips fitting in one row on 360dp phones.
+- **Refreshed accent presets & pure Monochrome**: replaced the previous palette with 7 distinct presets (**Sapphire**, **Mono** with split black/white swatch, **Crimson**, **Lime**, **Iris**, **Copper**, and **Lagoon**) synced with share cards.
+- **Compare Charges screen**: overlay any two saved charge sessions side by side by battery percentage with **Power (W)** and **Temp (°C)** curves plus peak/temperature comparisons.
+- **Heat-aware 24-month health projection**: added a temperature-adjusted projection chart on **Wear Estimate**.
+- **Per-app active drain trends**: tracks active drain efficiency snapshots in SQLite for **7d / 30d** per-app trends in **Usage**.
+- **OEM kill-recovery guide & monitor uptime**: surfaces manufacturer-specific background-limit tips and logs monitor uptime events for diagnostics.
+- **Tablet two-pane layouts**: added two-column **Health Bento** and **History List-Detail** layouts for wide screens and tablets.
+- **Expanded unit test suite**: grew JVM unit tests from 50 to 56 covering OEM guides, monitor uptime, app drain trends, health projection, charge comparison, and update sheet auto-show/skip logic.
+
+### Fixed
+- **Update sheet reopen & skip reliability**: `Later` and swipe-dismiss now reopen the update sheet cleanly from verified cache even during the 3s reopen debounce or transient network/rate-limit errors, while `Skip vX.Y.Z` (case- and `v`-prefix normalized) stays quiet until the next release tag is published.
+- **360dp phone typography & card layout**: tightened **JetBrains Mono** display/title/body scale so `"Battery Health"` never truncates on compact phones, shortened learned summary titles (`Full lasts` / `Full charge` / `0→100% avg pace`) with equalized row heights, and trimmed the paused monitor subtitle to fit cleanly without ellipses.
+- **Duplicate tablet header Settings button**: introduced `LocalHasNavRail` so top-right header Settings buttons hide automatically when the floating tablet capsule rail is visible.
+
 ## [v1.8.0] - 2026-12-30
 
 ### Added
