@@ -86,21 +86,11 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
     }
 
     val actions: List<Triple<String, String, () -> Unit>> = listOf(
-        Triple("Clear full-charge readings", "${repo.readings.size} saved") { prefs.readings = ""; repo.reloadFromPrefs(); repo.showNotice("Readings cleared") },
+        Triple("Clear full-charge readings", "${repo.readings.size} saved") { repo.clearReadings(); repo.showNotice("Readings cleared") },
         Triple("Clear charge sessions", "${repo.sessions.size} saved") { repo.clearSessionsOnly(); repo.showNotice("Sessions cleared") },
-        Triple("Clear discharge history", "${repo.discharges.size} saved") {
-            prefs.discharges = "[]"; prefs.activeDischarge = null; prefs.lastDischarge = null
-            prefs.dischargePoints = "[]"; prefs.lastDischargePoints = "[]"; prefs.timelinePoints = "[]"
-            repo.reloadFromPrefs(); repo.showNotice("History cleared")
-        },
-        Triple("Clear test results", "${repo.capResults.size + repo.lifeResults.size} saved") {
-            prefs.capResults = "[]"; prefs.capRun = null; prefs.lifeResults = "[]"; prefs.lifeStart = 0L; prefs.brightSaved = false
-            repo.reloadFromPrefs(); repo.showNotice("Tests cleared")
-        },
-        Triple("Clear overnight data", Calc.plural(repo.nights.size, "night")) {
-            prefs.nights = "[]"; prefs.nightCand = null; prefs.drainStart = 0L
-            repo.reloadFromPrefs(); repo.showNotice("Overnight cleared")
-        },
+        Triple("Clear discharge history", "${repo.discharges.size} saved") { repo.clearDischarges(); repo.showNotice("History cleared") },
+        Triple("Clear test results", "${repo.capResults.size + repo.lifeResults.size} saved") { repo.clearTests(); repo.showNotice("Tests cleared") },
+        Triple("Clear overnight data", Calc.plural(repo.nights.size, "night")) { repo.clearNights(); repo.showNotice("Overnight cleared") },
         Triple("Clear share cache", "Temp images & logs") {
             java.io.File(context.cacheDir, "share").listFiles()?.forEach { it.delete() }
             prefs.diagLog = ""; repo.showNotice("Cache cleared")

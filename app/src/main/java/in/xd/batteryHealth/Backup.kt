@@ -136,15 +136,15 @@ object BackupManager {
         val lifeResults = LifeResult.decode(data.optJSONArray("life_results")?.toString() ?: "[]")
         val timeline = TimelinePoint.decode(data.optJSONArray("timeline_points")?.toString() ?: "[]")
 
-        p.readings = Reading.encode(readings.takeLast(30))
-        p.sessions = ChargeSession.encode(sessions.sortedBy { it.end }.takeLast(120))
-        p.discharges = DischargeRecord.encode(discharges.sortedBy { it.end }.takeLast(40))
-        p.capResults = CapResult.encode(capResults.sortedBy { it.t }.takeLast(20))
-        p.nights = NightRecord.encode(nights.sortedBy { it.createdAt }.takeLast(14))
-        p.lifeResults = LifeResult.encode(lifeResults.sortedBy { it.t }.takeLast(50))
-        p.timelinePoints = TimelinePoint.encode(timeline.takeLast(480))
-
-        repo.reloadFromPrefs()
+        repo.applyRestoredData(
+            newReadings = readings,
+            newSessions = sessions,
+            newDischarges = discharges,
+            newCapResults = capResults,
+            newNights = nights,
+            newLifeResults = lifeResults,
+            newTimeline = timeline
+        )
         repo.notifyTheme()
         repo.notifyPrefs()
         if (p.monitor) runCatching { MonitorJob.refreshMonitor(context) }

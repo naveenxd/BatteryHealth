@@ -803,8 +803,7 @@ fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
             text = { Text("Removes all ${Calc.plural(readings.size, "full-charge reading")}.") },
             confirmButton = {
                 TextButton(onClick = {
-                    repo.prefs.readings = ""
-                    repo.reloadFromPrefs()
+                    repo.clearReadings()
                     repo.showNotice("Saved readings cleared")
                     confirm = false
                 }) { Text("Clear", color = MaterialTheme.colorScheme.error) }

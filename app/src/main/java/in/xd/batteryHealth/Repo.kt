@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 class AppRepo private constructor(context: Context) {
     private val appContext = context.applicationContext
     val prefs = Prefs(appContext)
+    val db = BatteryDb.get(appContext)
 
     var uiVersion by mutableStateOf(0)
         private set
@@ -39,25 +40,29 @@ class AppRepo private constructor(context: Context) {
         private set
     var snapshot by mutableStateOf(BatteryReader.read(appContext, prefs))
         private set
-    var readings by mutableStateOf(Reading.decode(prefs.readings))
+    var readings by mutableStateOf<List<Reading>>(emptyList())
         private set
-    var sessions by mutableStateOf(ChargeSession.decode(prefs.sessions))
+    var sessions by mutableStateOf<List<ChargeSession>>(emptyList())
         private set
     var activeSession by mutableStateOf(prefs.activeSession?.let { runCatching { ChargeSession.fromJson(JSONObject(it)) }.getOrNull() })
         private set
-    var discharges by mutableStateOf(DischargeRecord.decode(prefs.discharges))
+    var discharges by mutableStateOf<List<DischargeRecord>>(emptyList())
         private set
     var activeDischarge by mutableStateOf(prefs.activeDischarge?.let { runCatching { DischargeRecord.fromJson(JSONObject(it)) }.getOrNull() })
         private set
     var lastDischarge by mutableStateOf(prefs.lastDischarge?.let { runCatching { DischargeRecord.fromJson(JSONObject(it)) }.getOrNull() })
         private set
-    var capResults by mutableStateOf(CapResult.decode(prefs.capResults))
+    var capResults by mutableStateOf<List<CapResult>>(emptyList())
         private set
     var capRun by mutableStateOf(prefs.capRun?.let { runCatching { CapRun.fromJson(JSONObject(it)) }.getOrNull() })
         private set
-    var nights by mutableStateOf(NightRecord.decode(prefs.nights))
+    var nights by mutableStateOf<List<NightRecord>>(emptyList())
         private set
-    var lifeResults by mutableStateOf(LifeResult.decode(prefs.lifeResults))
+    var lifeResults by mutableStateOf<List<LifeResult>>(emptyList())
+        private set
+    var appDrainSnapshots by mutableStateOf<List<AppDrainSnapshot>>(emptyList())
+        private set
+    var monitorEvents by mutableStateOf<List<MonitorEvent>>(emptyList())
         private set
     var advancedStats by mutableStateOf(prefs.statsJson?.let { runCatching { AdvancedStats.fromJson(JSONObject(it)) }.getOrNull() })
         private set
@@ -81,14 +86,38 @@ class AppRepo private constructor(context: Context) {
     private var lastTimelineAt = 0L
     private var lastWidgetUpdate = 0L
     private var lastWidgetKey = ""
-    private var timelineCache: List<TimelinePoint> = TimelinePoint.decode(prefs.timelinePoints)
+    private var timelineCache: List<TimelinePoint> = emptyList()
     private val recentCurrents = ArrayDeque<Pair<Long, Double>>()
     private val diagLock = Any()
 
     init {
         Calc.useFahrenheit = prefs.useFahrenheit
+        runCatching { db.migrateFromPrefsIfNeeded(prefs) }
+        loadFromDb()
         recompute()
         if (prefs.activeDischarge == null) prefs.activeDischarge = null
+    }
+
+    private fun loadFromDb() {
+        val now = System.currentTimeMillis()
+        runCatching {
+            readings = db.loadReadings()
+            sessions = db.loadSessions()
+            discharges = db.loadDischarges()
+            nights = db.loadNights()
+            capResults = db.loadCapResults()
+            lifeResults = db.loadLifeResults()
+            timelineCache = db.loadTimelinePoints()
+            appDrainSnapshots = db.loadAppDrainSnapshots(now - 60L * 86_400_000L)
+            monitorEvents = db.loadMonitorEvents(now - 14L * 86_400_000L)
+        }
+    }
+
+    fun recordMonitorEvent(event: String, detail: String = "", ts: Long = System.currentTimeMillis()) {
+        runCatching {
+            db.recordMonitorEvent(event, detail, ts)
+            monitorEvents = db.loadMonitorEvents(ts - 14L * 86_400_000L)
+        }
     }
 
     fun appContextCompat(): Context = appContext
@@ -193,14 +222,14 @@ class AppRepo private constructor(context: Context) {
     }
 
     private fun saveReadings(list: List<Reading>) {
-        val trimmed = list.sortedBy { it.ts }.takeLast(30)
-        readings = trimmed
-        prefs.readings = Reading.encode(trimmed)
+        val sorted = list.sortedBy { it.ts }
+        readings = sorted
+        runCatching { db.replaceReadings(sorted) }
     }
 
     private fun saveSessions(list: List<ChargeSession>) {
-        val sorted = list.sortedBy { it.end }.takeLast(120)
-        // Thin older sessions (>30 newest) to 200 inflection-preserving points to keep storage tiny.
+        val sorted = list.sortedBy { it.end }
+        // Thin older sessions (>30 newest) to 200 inflection-preserving points to keep multi-year storage compact.
         val keepFullFrom = (sorted.size - 30).coerceAtLeast(0)
         val trimmed = sorted.mapIndexed { idx, s ->
             if (idx < keepFullFrom && s.samples.size > 200) s.copy(samples = ChargeSession.thinSamples(s.samples, 200))
@@ -208,31 +237,31 @@ class AppRepo private constructor(context: Context) {
             else s
         }
         sessions = trimmed
-        prefs.sessions = ChargeSession.encode(trimmed)
+        runCatching { db.replaceSessions(trimmed) }
     }
 
     private fun saveDischarges(list: List<DischargeRecord>) {
-        val trimmed = list.sortedBy { it.end }.takeLast(40)
-        discharges = trimmed
-        prefs.discharges = DischargeRecord.encode(trimmed)
+        val sorted = list.sortedBy { it.end }
+        discharges = sorted
+        runCatching { db.replaceDischarges(sorted) }
     }
 
     private fun saveCapResults(list: List<CapResult>) {
-        val trimmed = list.sortedBy { it.t }.takeLast(20)
-        capResults = trimmed
-        prefs.capResults = CapResult.encode(trimmed)
+        val sorted = list.sortedBy { it.t }
+        capResults = sorted
+        runCatching { db.replaceCapResults(sorted) }
     }
 
     private fun saveNights(list: List<NightRecord>) {
-        val trimmed = list.sortedBy { it.createdAt }.takeLast(14)
-        nights = trimmed
-        prefs.nights = NightRecord.encode(trimmed)
+        val sorted = list.sortedBy { it.createdAt }
+        nights = sorted
+        runCatching { db.replaceNights(sorted) }
     }
 
     private fun saveLifeResults(list: List<LifeResult>) {
-        val trimmed = list.sortedBy { it.t }.takeLast(50)
-        lifeResults = trimmed
-        prefs.lifeResults = LifeResult.encode(trimmed)
+        val sorted = list.sortedBy { it.t }
+        lifeResults = sorted
+        runCatching { db.replaceLifeResults(sorted) }
     }
 
     private fun saveActiveSession(s: ChargeSession?) {
@@ -261,9 +290,9 @@ class AppRepo private constructor(context: Context) {
             last.charging != charging ||
             last.screenOn != screenOn
         if (!shouldAdd) return
-        val next = (timelineCache + TimelinePoint(now, level.coerceIn(0, 100), charging, screenOn, watts, tempC)).takeLast(1440)
-        timelineCache = next
-        prefs.timelinePoints = TimelinePoint.encode(next)
+        val point = TimelinePoint(now, level.coerceIn(0, 100), charging, screenOn, watts, tempC)
+        timelineCache = (timelineCache + point).takeLast(10_000)
+        runCatching { db.upsertTimelinePoint(point) }
         lastTimelineAt = now
     }
 
@@ -1024,6 +1053,10 @@ class AppRepo private constructor(context: Context) {
         }
         advancedStats = stats
         prefs.statsJson = stats.toJson().toString()
+        runCatching {
+            db.recordAppDrainSnapshot(stats)
+            appDrainSnapshots = db.loadAppDrainSnapshots(System.currentTimeMillis() - 60L * 86_400_000L)
+        }
         diag("advanced stats loaded from $source: ${stats.apps.size} apps, ${stats.wakelocks.size} wakelocks")
         bump()
         return if (stats.apps.isEmpty() && stats.wakelocks.isEmpty())
@@ -1035,6 +1068,10 @@ class AppRepo private constructor(context: Context) {
     fun saveAdvanced(stats: AdvancedStats, source: String) {
         advancedStats = stats
         prefs.statsJson = stats.toJson().toString()
+        runCatching {
+            db.recordAppDrainSnapshot(stats)
+            appDrainSnapshots = db.loadAppDrainSnapshots(System.currentTimeMillis() - 60L * 86_400_000L)
+        }
         diag("advanced stats loaded from $source: ${stats.apps.size} apps, ${stats.wakelocks.size} wakelocks")
         bump()
     }
@@ -1209,6 +1246,7 @@ class AppRepo private constructor(context: Context) {
         sb.appendLine("Chip: full=${s.chip.fullMah ?: "n/a"} design=${s.chip.designMah ?: "n/a"} cycles=${s.chip.cycles ?: "n/a"} soh=${s.chip.soh ?: "n/a"}")
         sb.appendLine("Real health: ${health.healthPct?.let { Calc.fmtNumber(it) + "%" } ?: "not measured"} · ${health.confidence}")
         sb.appendLine("Sessions saved: ${sessions.size} · readings: ${readings.size} · discharges: ${discharges.size}")
+        sb.appendLine("Database: ${db.tableSummary()}")
         sb.appendLine("Monitor: ${prefs.monitor} · Advanced stats: ${advancedStats?.source ?: "none"}")
         sb.appendLine()
         sb.appendLine("— Raw sensors —")
@@ -1239,17 +1277,86 @@ class AppRepo private constructor(context: Context) {
     @Synchronized
     fun reloadFromPrefs() {
         Calc.useFahrenheit = prefs.useFahrenheit
-        readings = Reading.decode(prefs.readings)
-        sessions = ChargeSession.decode(prefs.sessions)
         activeSession = prefs.activeSession?.let { runCatching { ChargeSession.fromJson(JSONObject(it)) }.getOrNull() }
-        discharges = DischargeRecord.decode(prefs.discharges)
         activeDischarge = prefs.activeDischarge?.let { runCatching { DischargeRecord.fromJson(JSONObject(it)) }.getOrNull() }
         lastDischarge = prefs.lastDischarge?.let { runCatching { DischargeRecord.fromJson(JSONObject(it)) }.getOrNull() }
-        capResults = CapResult.decode(prefs.capResults)
         capRun = prefs.capRun?.let { runCatching { CapRun.fromJson(JSONObject(it)) }.getOrNull() }
-        nights = NightRecord.decode(prefs.nights)
-        lifeResults = LifeResult.decode(prefs.lifeResults)
-        timelineCache = TimelinePoint.decode(prefs.timelinePoints)
+        loadFromDb()
+        recompute()
+    }
+
+    @Synchronized
+    fun applyRestoredData(
+        newReadings: List<Reading>,
+        newSessions: List<ChargeSession>,
+        newDischarges: List<DischargeRecord>,
+        newCapResults: List<CapResult>,
+        newNights: List<NightRecord>,
+        newLifeResults: List<LifeResult>,
+        newTimeline: List<TimelinePoint>
+    ) {
+        saveReadings(newReadings)
+        saveSessions(newSessions)
+        saveDischarges(newDischarges)
+        saveCapResults(newCapResults)
+        saveNights(newNights)
+        saveLifeResults(newLifeResults)
+        timelineCache = newTimeline.takeLast(10_000)
+        runCatching { db.replaceTimelinePoints(timelineCache) }
+        recompute()
+    }
+
+    @Synchronized
+    fun clearReadings() {
+        readings = emptyList()
+        prefs.readings = ""
+        runCatching { db.replaceReadings(emptyList()) }
+        recompute()
+    }
+
+    @Synchronized
+    fun clearDischarges() {
+        discharges = emptyList()
+        activeDischarge = null
+        lastDischarge = null
+        timelineCache = emptyList()
+        prefs.discharges = "[]"
+        prefs.activeDischarge = null
+        prefs.lastDischarge = null
+        prefs.dischargePoints = "[]"
+        prefs.lastDischargePoints = "[]"
+        prefs.timelinePoints = "[]"
+        runCatching {
+            db.replaceDischarges(emptyList())
+            db.replaceTimelinePoints(emptyList())
+        }
+        recompute()
+    }
+
+    @Synchronized
+    fun clearTests() {
+        capResults = emptyList()
+        capRun = null
+        lifeResults = emptyList()
+        prefs.capResults = "[]"
+        prefs.capRun = null
+        prefs.lifeResults = "[]"
+        prefs.lifeStart = 0L
+        prefs.brightSaved = false
+        runCatching {
+            db.replaceCapResults(emptyList())
+            db.replaceLifeResults(emptyList())
+        }
+        recompute()
+    }
+
+    @Synchronized
+    fun clearNights() {
+        nights = emptyList()
+        prefs.nights = "[]"
+        prefs.nightCand = null
+        prefs.drainStart = 0L
+        runCatching { db.replaceNights(emptyList()) }
         recompute()
     }
 
@@ -1309,6 +1416,7 @@ class AppRepo private constructor(context: Context) {
         activeSession = null
         prefs.sessions = "[]"
         prefs.activeSession = null
+        runCatching { db.replaceSessions(emptyList()) }
         recompute()
     }
 
@@ -1325,6 +1433,9 @@ class AppRepo private constructor(context: Context) {
         prefs.dischargePoints = "[]"
         prefs.timelinePoints = "[]"
         timelineCache = emptyList()
+        appDrainSnapshots = emptyList()
+        monitorEvents = emptyList()
+        runCatching { db.clearAll() }
         prefs.capRun = null
         prefs.activeSession = null
         prefs.activeDischarge = null
