@@ -857,17 +857,69 @@ internal fun DischargeSessionCard(
 
 @Composable
 fun TopBatteryUseScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
+    repo.uiVersion
+    val context = LocalContext.current
     val stats = repo.advancedStats
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var rangeIdx by rememberSaveable { mutableIntStateOf(0) } // 0 = Current, 1 = 7d, 2 = 30d
 
     SubScreen(title = "Top Battery Use", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
+        ExpressiveSegmentedTabs(
+            options = listOf("Current", "7 days", "30 days"),
+            selectedIndex = rangeIdx,
+            onSelect = { rangeIdx = it }
+        )
+        Spacer(Modifier.height(10.dp))
+        if (rangeIdx > 0) {
+            val windowMs = if (rangeIdx == 1) 7L * 86_400_000L else 30L * 86_400_000L
+            val agg = remember(repo.appDrainSnapshots, rangeIdx) {
+                AppDrainAnalyzer.aggregateSnapshots(repo.appDrainSnapshots, windowMs)
+            }
+            if (agg.isEmpty()) {
+                AppCard {
+                    Text("No ${if (rangeIdx == 1) "7-day" else "30-day"} history yet", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Refresh live stats in Advanced Mode over a few days to build multi-week app drain trends.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                val maxMah = agg.maxOf { it.mah }.coerceAtLeast(0.01)
+                val totalMah = agg.sumOf { it.mah }
+                AppHero {
+                    Text(if (rangeIdx == 1) "LAST 7 DAYS" else "LAST 30 DAYS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f), letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${Calc.fmtNumber(totalMah)} mAh", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Sum of daily latest snapshots in local SQLite DB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.74f))
+                }
+                SectionLabel("Top drainers")
+                GroupedContainer(agg.size) { i, shape ->
+                    val app = agg[i]
+                    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}", style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(app.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (app.pkg.isNotBlank()) Text(app.pkg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text("${Calc.fmtNumber(app.mah)} mAh", style = MaterialTheme.typography.labelLarge.tabular())
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { (app.mah / maxMah).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().padding(start = 24.dp).height(6.dp).clip(PillShape),
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+            return@SubScreen
+        }
         if (stats == null || stats.apps.isEmpty()) {
             AppCard {
                 Text(if (stats == null) "No battery stats loaded yet" else "No app use since last 100%", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
-                Text("Grant one-time ADB permission or import a batterystats file in Advanced Mode.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Grant one-time ADB or Shizuku permission, or import a batterystats file in Advanced Mode.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Open Advanced Mode", onClick = { open("advanced") }, modifier = Modifier.fillMaxWidth())
@@ -890,8 +942,17 @@ fun TopBatteryUseScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
             }
         })
         SectionLabel("Apps")
-        val maxMah = stats.apps.maxOfOrNull { it.mah }?.coerceAtLeast(0.01) ?: 1.0
-        val shown = stats.apps.take(30)
+        val screenTimes = remember(repo.uiVersion, stats.timestamp) {
+            val since = repo.discharges.filter { it.startLevel >= 100 }.maxByOrNull { it.start }?.start
+                ?: repo.activeDischarge?.start
+                ?: (System.currentTimeMillis() - 24L * 3_600_000L)
+            UsageReader.screenTimeByPackage(context, since)
+        }
+        val enriched = remember(stats, screenTimes, repo.snapshot.capacityMah) {
+            AppDrainAnalyzer.mergeAppEfficiency(stats, screenTimes, repo.snapshot.capacityMah)
+        }
+        val maxMah = enriched.maxOfOrNull { it.mah }?.coerceAtLeast(0.01) ?: 1.0
+        val shown = enriched.take(30)
         GroupedContainer(shown.size) { i, shape ->
             val app = shown[i]
             Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp)) {
@@ -899,11 +960,16 @@ fun TopBatteryUseScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
                     Text("${i + 1}", style = MaterialTheme.typography.labelMedium.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
                     Column(Modifier.weight(1f)) {
                         Text(app.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (app.pkg.isNotBlank()) Text(app.pkg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val meta = buildList {
+                            if (app.activePctPerHr != null) add("~${Calc.fmtNumber(app.activePctPerHr)}%/h active")
+                            if (app.screenMs >= 60_000L) add(Calc.fmtDurationCompact(app.screenMs))
+                            if (app.pkg.isNotBlank() && app.activePctPerHr == null) add(app.pkg)
+                        }.joinToString(" · ")
+                        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("${Calc.fmtNumber(app.mah)} mAh", style = MaterialTheme.typography.labelLarge.tabular())
-                        if (stats.totalMah > 0) Text("${Calc.fmtNumber(app.mah * 100.0 / stats.totalMah)}%", style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (stats.totalMah > 0) Text("${Calc.fmtNumber(app.sharePct)}%", style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
