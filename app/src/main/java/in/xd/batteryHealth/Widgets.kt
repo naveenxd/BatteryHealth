@@ -35,11 +35,13 @@ private fun themedWidgetContext(context: Context, widgetTheme: Int): Context {
 }
 
 private fun tintBg(views: RemoteViews, id: Int, color: Int, overrideTheme: Boolean) {
-    views.setColorStateList(
-        id,
-        "setBackgroundTintList",
-        if (overrideTheme) ColorStateList.valueOf(color) else null
-    )
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        views.setColorStateList(
+            id,
+            "setBackgroundTintList",
+            if (overrideTheme) ColorStateList.valueOf(color) else null
+        )
+    }
 }
 
 private fun refreshPendingIntent(context: Context): PendingIntent {

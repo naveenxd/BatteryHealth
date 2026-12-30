@@ -484,7 +484,9 @@ object AppUpdater {
             runCatching {
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(context.packageName)
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    }
                     setInstallReason(PackageManager.INSTALL_REASON_USER)
                     setSize(file.length())
                 }
@@ -498,7 +500,8 @@ object AppUpdater {
                     }
                     val receiverIntent = Intent(context, UpdateInstallReceiver::class.java)
                         .setPackage(context.packageName)
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
                     val sender = PendingIntent.getBroadcast(context, sessionId, receiverIntent, flags).intentSender
                     session.commit(sender)
                 }
