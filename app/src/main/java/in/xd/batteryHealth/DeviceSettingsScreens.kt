@@ -30,10 +30,18 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.core.app.ActivityCompat
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -187,19 +195,82 @@ fun openUsageAccess(context: Context) {
     }
 }
 
+fun openAppNotificationSettings(context: Context) {
+    val opened = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.isSuccess
+    if (!opened) openAppBatterySettings(context)
+}
+
+fun openAppBatterySettings(context: Context) {
+    val opened = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.isSuccess
+    if (!opened) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+}
+
+fun isIgnoringBatteryOptimizations(context: Context): Boolean = try {
+    (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName)
+} catch (_: Throwable) { false }
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
     repo.prefsVersion
     repo.uiVersion
     val context = LocalContext.current
-    val prefs = repo.prefs
-    val notif = Notifications.hasPermission(context)
-    val batteryFree = remember(repo.uiVersion) {
-        try {
-            (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName)
-        } catch (_: Throwable) { false }
+    val activity = remember(context) { context.findActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { repo.notifyPrefs() }
+    val prefs = repo.prefs
+    val notif = remember(resumeTick, repo.prefsVersion, repo.uiVersion) { Notifications.hasPermission(context) }
+    val batteryFree = remember(resumeTick, repo.uiVersion) { isIgnoringBatteryOptimizations(context) }
+    var notifBlocked by remember { mutableStateOf(false) }
+    var notifLaunchMs by remember { mutableStateOf(0L) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        resumeTick++
+        val elapsed = android.os.SystemClock.elapsedRealtime() - notifLaunchMs
+        if (granted) {
+            notifBlocked = false
+            if (repo.prefs.monitor) MonitorJob.refreshMonitor(context)
+            repo.showNotice("Notifications allowed")
+        } else {
+            val canAskAgain = activity != null &&
+                Build.VERSION.SDK_INT >= 33 &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+            if (!canAskAgain) {
+                notifBlocked = true
+                if (elapsed < 250L) openAppNotificationSettings(context)
+                else repo.showNotice("Notifications blocked — tap again to open Settings")
+            }
+        }
+        repo.notifyPrefs()
+    }
 
     SubScreen(title = "Battery Monitor", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
@@ -220,8 +291,11 @@ fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> U
                         repo.setMonitor(false)
                         repo.showNotice("Monitor turned off")
                     } else {
-                        if (!notif && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         repo.setMonitor(true)
+                        if (!notif && Build.VERSION.SDK_INT >= 33 && !notifBlocked) {
+                            notifLaunchMs = android.os.SystemClock.elapsedRealtime()
+                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                         repo.showNotice("Monitor turned on")
                     }
                 }
@@ -245,31 +319,35 @@ fun MonitorSettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> U
             when (i) {
                 0 -> GroupedActionTile(
                     "Notifications", shape,
-                    subtitle = if (notif) "Allowed" else "Required for alerts & live status",
-                    value = if (notif) "OK" else "Grant",
+                    subtitle = when {
+                        notif -> "Allowed · tap to manage categories"
+                        Build.VERSION.SDK_INT < 33 || notifBlocked -> "Blocked · tap to enable in Settings"
+                        else -> "Required for alerts & live status"
+                    },
+                    value = if (notif) "OK" else if (Build.VERSION.SDK_INT < 33 || notifBlocked) "Settings" else "Grant",
                     icon = Icons.Rounded.Notifications,
-                    onClick = { if (!notif && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    onClick = {
+                        when {
+                            notif || Build.VERSION.SDK_INT < 33 || notifBlocked -> openAppNotificationSettings(context)
+                            else -> {
+                                notifLaunchMs = android.os.SystemClock.elapsedRealtime()
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    }
                 )
                 1 -> GroupedActionTile(
                     "Battery optimization", shape,
                     subtitle = if (batteryFree) "Unrestricted" else "Set Unrestricted to keep logging overnight",
                     value = if (batteryFree) "OK" else "Open",
                     icon = Icons.Rounded.BatteryChargingFull,
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }
+                    onClick = { openAppBatterySettings(context) }
                 )
                 else -> GroupedActionTile(
                     "Channel settings", shape,
                     subtitle = "Customize or hide notification categories",
                     icon = Icons.Rounded.Info,
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }
+                    onClick = { openAppNotificationSettings(context) }
                 )
             }
         }

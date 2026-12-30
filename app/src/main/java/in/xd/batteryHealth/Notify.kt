@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import java.util.Locale
@@ -64,10 +65,10 @@ object Notifications {
     }
 
     fun hasPermission(context: Context): Boolean {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            return ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        }
-        return true
+        val runtimeOk = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+        return runtimeOk && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     private fun openApp(context: Context): PendingIntent {

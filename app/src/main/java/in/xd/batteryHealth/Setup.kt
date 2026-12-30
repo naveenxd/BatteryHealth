@@ -1,12 +1,13 @@
 package `in`.xd.batteryHealth
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
+import android.app.Activity
 import android.os.Build
-import android.provider.Settings
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -68,14 +69,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -261,20 +267,73 @@ private fun ShapeConfettiBurst(
 
 @Composable
 fun SetupFlow(repo: AppRepo, onDone: () -> Unit) {
+    repo.prefsVersion
+    repo.uiVersion
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
     var step by rememberSaveable { mutableIntStateOf(repo.prefs.setupStep.coerceIn(0, 4)) }
     var showCapacity by remember { mutableStateOf(false) }
     var showLimit by remember { mutableStateOf(false) }
     var celebrated by rememberSaveable { mutableStateOf(false) }
     var confettiTick by remember { mutableIntStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    var notifAsked by rememberSaveable { mutableStateOf(false) }
+    var notifBlocked by rememberSaveable { mutableStateOf(false) }
+    var notifLaunchMs by remember { mutableLongStateOf(0L) }
 
-    val notifications = Notifications.hasPermission(context)
-    val usage = UsageReader.hasAccess(context)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notifications = remember(resumeTick, repo.prefsVersion, repo.uiVersion) { Notifications.hasPermission(context) }
+    val usage = remember(resumeTick, repo.prefsVersion, repo.uiVersion) { UsageReader.hasAccess(context) }
+    val batteryFree = remember(resumeTick, repo.prefsVersion, repo.uiVersion) { isIgnoringBatteryOptimizations(context) }
+    val monitorOn = remember(resumeTick, repo.prefsVersion, repo.uiVersion) { repo.prefs.monitor }
+
+    LaunchedEffect(notifications) {
+        if (notifications) notifBlocked = false
+    }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && repo.prefs.monitor) MonitorJob.startMonitor(context)
+        resumeTick++
+        val elapsed = SystemClock.elapsedRealtime() - notifLaunchMs
+        if (granted) {
+            notifBlocked = false
+            if (repo.prefs.monitor) MonitorJob.refreshMonitor(context)
+            repo.showNotice("Notifications allowed")
+        } else {
+            val canAskAgain = activity != null &&
+                Build.VERSION.SDK_INT >= 33 &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+            if (!canAskAgain) {
+                notifBlocked = true
+                if (elapsed < 250L) {
+                    openAppNotificationSettings(context)
+                } else {
+                    repo.showNotice("Notifications blocked — tap again to open Settings")
+                }
+            } else {
+                repo.showNotice("Notifications not allowed yet")
+            }
+        }
         repo.notifyPrefs()
+    }
+
+    fun requestOrManageNotifications() {
+        when {
+            notifications || Build.VERSION.SDK_INT < 33 || notifBlocked -> openAppNotificationSettings(context)
+            else -> {
+                notifAsked = true
+                notifLaunchMs = SystemClock.elapsedRealtime()
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     fun go(next: Int) {
@@ -288,7 +347,9 @@ fun SetupFlow(repo: AppRepo, onDone: () -> Unit) {
         repo.prefs.setupStep = target
     }
 
-    val allPermsOk = notifications && usage && repo.prefs.monitor
+    BackHandler(enabled = step > 0) { go(step - 1) }
+
+    val allPermsOk = notifications && usage && monitorOn && batteryFree
     val heroShape = when (step) {
         1 -> if (allPermsOk) PolarShape.Cookie else PolarShape.Gem
         2 -> PolarShape.Cookie4
@@ -350,20 +411,33 @@ fun SetupFlow(repo: AppRepo, onDone: () -> Unit) {
                 when (current) {
                     0 -> WelcomePanel(repo = repo)
                     1 -> PermissionsStep(
-                        notifications, usage, repo.prefs.monitor,
-                        onEnableNotifications = { if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        notifications = notifications,
+                        usage = usage,
+                        batteryFree = batteryFree,
+                        monitorOn = monitorOn,
+                        notifBlocked = notifBlocked || Build.VERSION.SDK_INT < 33,
+                        onEnableNotifications = ::requestOrManageNotifications,
                         onOpenUsage = { openUsageAccess(context) },
-                        onOpenBatterySettings = {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        },
-                        onEnableMonitor = {
-                            if (!notifications && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            repo.setMonitor(true)
+                        onOpenBatterySettings = { openAppBatterySettings(context) },
+                        onToggleMonitor = {
+                            if (monitorOn) {
+                                repo.setMonitor(false)
+                                repo.showNotice("Battery Monitor turned off")
+                            } else {
+                                repo.setMonitor(true)
+                                repo.showNotice("Battery Monitor turned on")
+                                if (!notifications && !notifAsked && !notifBlocked && Build.VERSION.SDK_INT >= 33) {
+                                    notifAsked = true
+                                    notifLaunchMs = SystemClock.elapsedRealtime()
+                                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                            resumeTick++
                         }
                     )
                     2 -> PhoneStep(repo, { showCapacity = true }, { showLimit = true })
                     3 -> AdvancedStep()
-                    else -> AllSetStep(repo)
+                    else -> AllSetStep(repo, notifications, usage, batteryFree, monitorOn)
                 }
             }
         }
@@ -581,21 +655,108 @@ private fun WelcomePanel(repo: AppRepo) {
 
 @Composable
 private fun PermissionsStep(
-    notifications: Boolean, usage: Boolean, monitorOn: Boolean,
-    onEnableNotifications: () -> Unit, onOpenUsage: () -> Unit,
-    onOpenBatterySettings: () -> Unit, onEnableMonitor: () -> Unit
+    notifications: Boolean,
+    usage: Boolean,
+    batteryFree: Boolean,
+    monitorOn: Boolean,
+    notifBlocked: Boolean,
+    onEnableNotifications: () -> Unit,
+    onOpenUsage: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onToggleMonitor: () -> Unit
 ) {
-    Text("Permissions", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+    val sem = batteryColors
+    val readyCount = listOf(monitorOn, notifications, usage, batteryFree).count { it }
+    val doneBg = sem.healthyContainer
+    val doneTint = sem.onHealthyContainer
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Permissions",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f)
+        )
+        Pill(
+            text = if (readyCount == 4) "All set" else "$readyCount of 4",
+            container = if (readyCount == 4) doneBg else MaterialTheme.colorScheme.surfaceContainerHigh,
+            content = if (readyCount == 4) doneTint else MaterialTheme.colorScheme.onSurfaceVariant,
+            icon = if (readyCount == 4) Icons.Rounded.Check else null
+        )
+    }
     Spacer(Modifier.height(4.dp))
-    Text("All optional. Each lets the app measure a bit more cleanly.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        "All optional. Tap any item to grant or toggle — status updates automatically when you return.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Spacer(Modifier.height(16.dp))
     GroupedContainer(4) { i, shape ->
         when (i) {
-            0 -> GroupedActionTile("Battery Monitor", shape, subtitle = "Logs sessions, screen time & alerts", value = if (monitorOn) "On" else "Turn on", valueColor = if (monitorOn) batteryColors.healthy else MaterialTheme.colorScheme.primary, icon = Icons.Rounded.MonitorHeart, onClick = onEnableMonitor)
-            1 -> GroupedActionTile("Notifications", shape, subtitle = "Live status bar % & alerts", value = if (notifications) "OK" else "Allow", valueColor = if (notifications) batteryColors.healthy else MaterialTheme.colorScheme.primary, icon = Icons.Rounded.Notifications, onClick = onEnableNotifications)
-            2 -> GroupedActionTile("Usage access", shape, subtitle = "Exact screen-on time", value = if (usage) "OK" else "Allow", valueColor = if (usage) batteryColors.healthy else MaterialTheme.colorScheme.primary, icon = Icons.Rounded.Schedule, onClick = onOpenUsage)
-            else -> GroupedActionTile("Background access", shape, subtitle = "Prevents overnight stoppage", value = "Open", icon = Icons.Rounded.BatteryChargingFull, onClick = onOpenBatterySettings)
+            0 -> GroupedActionTile(
+                title = "Battery Monitor",
+                shape = shape,
+                subtitle = if (monitorOn) "Running · tap to pause" else "Logs sessions, screen time & alerts",
+                value = if (monitorOn) "Active" else "Turn on",
+                valueColor = if (monitorOn) sem.healthy else MaterialTheme.colorScheme.primary,
+                icon = if (monitorOn) Icons.Rounded.Check else Icons.Rounded.MonitorHeart,
+                iconBg = if (monitorOn) doneBg else MaterialTheme.colorScheme.primaryContainer,
+                iconTint = if (monitorOn) doneTint else MaterialTheme.colorScheme.onPrimaryContainer,
+                showChevron = false,
+                onClick = onToggleMonitor
+            )
+            1 -> GroupedActionTile(
+                title = "Notifications",
+                shape = shape,
+                subtitle = when {
+                    notifications -> "Allowed · tap to manage in Settings"
+                    notifBlocked -> "Blocked · tap to enable in App Settings"
+                    else -> "Live status bar % & battery alerts"
+                },
+                value = when {
+                    notifications -> "Allowed"
+                    notifBlocked -> "Settings"
+                    else -> "Allow"
+                },
+                valueColor = if (notifications) sem.healthy else MaterialTheme.colorScheme.primary,
+                icon = if (notifications) Icons.Rounded.Check else Icons.Rounded.Notifications,
+                iconBg = if (notifications) doneBg else MaterialTheme.colorScheme.primaryContainer,
+                iconTint = if (notifications) doneTint else MaterialTheme.colorScheme.onPrimaryContainer,
+                showChevron = !notifications,
+                onClick = onEnableNotifications
+            )
+            2 -> GroupedActionTile(
+                title = "Usage access",
+                shape = shape,
+                subtitle = if (usage) "Allowed · exact per-app screen-on time" else "Needed for exact screen-on time",
+                value = if (usage) "Allowed" else "Allow",
+                valueColor = if (usage) sem.healthy else MaterialTheme.colorScheme.primary,
+                icon = if (usage) Icons.Rounded.Check else Icons.Rounded.Schedule,
+                iconBg = if (usage) doneBg else MaterialTheme.colorScheme.primaryContainer,
+                iconTint = if (usage) doneTint else MaterialTheme.colorScheme.onPrimaryContainer,
+                showChevron = !usage,
+                onClick = onOpenUsage
+            )
+            else -> GroupedActionTile(
+                title = "Background access",
+                shape = shape,
+                subtitle = if (batteryFree) "Unrestricted · safe overnight" else "App info → Battery → Unrestricted",
+                value = if (batteryFree) "Unrestricted" else "Set up",
+                valueColor = if (batteryFree) sem.healthy else MaterialTheme.colorScheme.primary,
+                icon = if (batteryFree) Icons.Rounded.Check else Icons.Rounded.BatteryChargingFull,
+                iconBg = if (batteryFree) doneBg else MaterialTheme.colorScheme.primaryContainer,
+                iconTint = if (batteryFree) doneTint else MaterialTheme.colorScheme.onPrimaryContainer,
+                showChevron = !batteryFree,
+                onClick = onOpenBatterySettings
+            )
         }
+    }
+    if (readyCount < 4) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "You can skip anything for now and turn it on later in Settings → Monitoring.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -634,14 +795,20 @@ private fun AdvancedStep() {
     Spacer(Modifier.height(16.dp))
     GroupedContainer(2) { i, shape ->
         when (i) {
-            0 -> GroupedActionTile("One-time ADB permission", shape, subtitle = "Run two commands once for live reads", icon = Icons.Rounded.Terminal, showChevron = false)
+            0 -> GroupedActionTile("Shizuku or ADB setup", shape, subtitle = "Grant one-time permissions for live reads", icon = Icons.Rounded.Terminal, showChevron = false)
             else -> GroupedActionTile("Import batterystats file", shape, subtitle = "Pick dumpsys output anytime in Settings", icon = Icons.Rounded.Download, showChevron = false)
         }
     }
 }
 
 @Composable
-private fun AllSetStep(repo: AppRepo) {
+private fun AllSetStep(
+    repo: AppRepo,
+    notifications: Boolean,
+    usage: Boolean,
+    batteryFree: Boolean,
+    monitorOn: Boolean
+) {
     Text("You're all set", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
     Spacer(Modifier.height(4.dp))
     Text("Everything can be tweaked anytime in Settings.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -650,8 +817,10 @@ private fun AllSetStep(repo: AppRepo) {
     val rows = listOf(
         "Capacity" to (if (repo.prefs.designMah > 0) "${Calc.fmtInt(repo.prefs.designMah)} mAh" else detected?.let { "${Calc.fmtInt(it)} mAh (auto)" } ?: "—"),
         "Charge limit" to (if (repo.prefs.chargeLimit > 0) "${repo.prefs.chargeLimit}%" else "None"),
-        "Battery Monitor" to (if (repo.prefs.monitor) "On" else "Off"),
-        "Notifications" to (if (Notifications.hasPermission(repo.appContextCompat())) "Allowed" else "Off")
+        "Battery Monitor" to (if (monitorOn) "Active" else "Off"),
+        "Notifications" to (if (notifications) "Allowed" else "Off"),
+        "Usage access" to (if (usage) "Allowed" else "Off"),
+        "Background access" to (if (batteryFree) "Unrestricted" else "Restricted")
     )
     GroupedContainer(rows.size) { i, shape ->
         GroupedActionTile(rows[i].first, shape, value = rows[i].second, showChevron = false)
