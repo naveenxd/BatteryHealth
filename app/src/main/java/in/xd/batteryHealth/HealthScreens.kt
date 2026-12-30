@@ -94,7 +94,10 @@ fun HealthScreen(
     val avgLifeHrs = remember(repo.sessions) { Calc.avgBatteryLifeHours(repo.sessions) }
     val fullChargeMs = remember(repo.sessions) { Calc.typicalFullChargeMs(repo.sessions) }
 
-    val heroSection: @Composable () -> Unit = {
+    val readings = remember(repo.readings) { repo.readings.sortedBy { it.ts } }
+    val showHistoryRow = readings.size < 2
+
+    val heroCard: @Composable (Modifier) -> Unit = { mod ->
         // Style 4 Liquid Meniscus Hero (calm flat Health % on battery; live dual-wave + bubbles when charging)
         val isChargingLive = s.charging && !s.full
         val heroBg = if (isChargingLive) sem.healthyContainer else MaterialTheme.colorScheme.primaryContainer
@@ -102,7 +105,7 @@ fun HealthScreen(
         val chargeEtaMs = if (isChargingLive) Calc.chargeEtaMs(s, repo.activeSession, 100, recentSessions = repo.sessions) else null
 
         AppHero(
-            modifier = Modifier.staggeredEnter(0),
+            modifier = mod.staggeredEnter(0),
             container = heroBg,
             contentColor = heroInk,
             accentGlow = heroInk.copy(alpha = 0.08f),
@@ -272,7 +275,9 @@ fun HealthScreen(
                 )
             }
         }
+    }
 
+    val calibrationTip: @Composable () -> Unit = {
         // Dismissible calibration guide when no 100% full-charge reading exists yet
         if (repo.readings.isEmpty() && !prefs.calibrationTipDismissed) {
             Spacer(Modifier.height(10.dp))
@@ -321,151 +326,140 @@ fun HealthScreen(
                 }
             }
         }
+    }
 
-        // Learned Charge / Battery Life Summary Row (appears once learned from history)
-        if (avgLifeHrs != null || fullChargeMs != null) {
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (avgLifeHrs != null) {
-                    val hrs = avgLifeHrs.roundToInt().coerceAtLeast(1)
-                    val label = if (hrs >= 48) "${hrs / 24}d ${hrs % 24}h" else "${hrs}h"
-                    MetricCard(
-                        label = "Full lasts",
-                        iconVec = Icons.Rounded.Schedule,
-                        value = "~$label",
-                        sub = "Avg from recent gaps",
-                        accentColor = sem.discharging,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { open("tab_discharging") }
-                    )
-                }
-                if (fullChargeMs != null) {
-                    MetricCard(
-                        label = "Full charge",
-                        iconVec = Icons.Rounded.Bolt,
-                        value = "~${Calc.fmtDurationCompact(fullChargeMs)}",
-                        sub = "0→100% avg pace",
-                        accentColor = sem.charging,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { open("charge_history") }
-                    )
-                }
+    val fullLastsCard: @Composable (Modifier) -> Unit = { mod ->
+        val hrs = (avgLifeHrs ?: 0.0).roundToInt().coerceAtLeast(1)
+        val label = if (hrs >= 48) "${hrs / 24}d ${hrs % 24}h" else "${hrs}h"
+        MetricCard(
+            label = "Full lasts",
+            iconVec = Icons.Rounded.Schedule,
+            value = "~$label",
+            sub = "Avg from recent gaps",
+            accentColor = sem.discharging,
+            modifier = mod,
+            onClick = { open("tab_discharging") }
+        )
+    }
+
+    val fullChargeCard: @Composable (Modifier) -> Unit = { mod ->
+        MetricCard(
+            label = "Full charge",
+            iconVec = Icons.Rounded.Bolt,
+            value = "~${Calc.fmtDurationCompact(fullChargeMs ?: 0L)}",
+            sub = "0→100% avg pace",
+            accentColor = sem.charging,
+            modifier = mod,
+            onClick = { open("charge_history") }
+        )
+    }
+
+    val careCard: @Composable (Modifier) -> Unit = { mod ->
+        val careAccent = when {
+            care.score == null -> MaterialTheme.colorScheme.primary
+            care.score >= 80 -> sem.healthy
+            care.score >= 60 -> sem.caution
+            else -> sem.critical
+        }
+        MetricCard(
+            label = "Care score",
+            iconVec = Icons.Rounded.Favorite,
+            value = care.score?.toString() ?: "—",
+            unit = if (care.score != null) "/100" else null,
+            sub = if (care.score != null) care.label else "Need ${Calc.plural(3 - care.sessionsCount, "more charge", "more charges")}",
+            accentColor = careAccent,
+            sharedKey = "tile_care",
+            modifier = mod,
+            onClick = { open("care") }
+        )
+    }
+
+    val tempCard: @Composable (Modifier) -> Unit = { mod ->
+        val tempHot = (s.tempC ?: 0.0) >= 40.0
+        val tempAccent = when {
+            (s.tempC ?: 0.0) >= 43.0 -> sem.critical
+            tempHot -> sem.caution
+            else -> sem.tempCurve
+        }
+        MetricCard(
+            label = "Temperature",
+            iconVec = Icons.Rounded.Thermostat,
+            value = s.tempC?.let { Calc.fmtTempValue(it) } ?: "—",
+            unit = if (s.tempC != null) Calc.tempUnit() else null,
+            sub = if (s.tempC != null) heat.first + (repo.cpuTemp?.let { " · CPU ${Calc.fmtTempShort(it, 0)}" } ?: "") else "Unavailable",
+            accentColor = tempAccent,
+            containerColor = if ((s.tempC ?: 0.0) >= 43.0) sem.criticalContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
+            sharedKey = "tile_temp",
+            modifier = mod,
+            onClick = { open("temperature") }
+        )
+    }
+
+    val trendCard: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { mod, chartHeight ->
+        AppCard(
+            modifier = mod.staggeredEnter(2),
+            sharedKey = "tile_history",
+            onClick = { open("history") },
+            padding = PaddingValues(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Health trend", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                val diff = readings.last().mah - readings.first().mah
+                Pill(
+                    "${if (diff >= 0) "+" else "−"}${Calc.fmtInt(abs(diff))} mAh",
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer
+                )
             }
+            Spacer(Modifier.height(6.dp))
+            LineChart(
+                points = readings.map { it.ts.toFloat() to it.mah.toFloat() },
+                color = MaterialTheme.colorScheme.primary,
+                height = chartHeight
+            )
         }
     }
 
-    val insightsSection: @Composable (Boolean) -> Unit = { tabletMode ->
-        // Bento Row: Battery Care + Temperature
-        if (!tabletMode) Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth().staggeredEnter(1),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            val careAccent = when {
-                care.score == null -> MaterialTheme.colorScheme.primary
-                care.score >= 80 -> sem.healthy
-                care.score >= 60 -> sem.caution
-                else -> sem.critical
-            }
-            MetricCard(
-                label = "Care score",
-                iconVec = Icons.Rounded.Favorite,
-                value = care.score?.toString() ?: "—",
-                unit = if (care.score != null) "/100" else null,
-                sub = if (care.score != null) care.label else "Need ${Calc.plural(3 - care.sessionsCount, "more charge", "more charges")}",
-                accentColor = careAccent,
-                sharedKey = "tile_care",
-                modifier = Modifier.weight(1f),
-                onClick = { open("care") }
-            )
-
-            val tempHot = (s.tempC ?: 0.0) >= 40.0
-            val tempAccent = when {
-                (s.tempC ?: 0.0) >= 43.0 -> sem.critical
-                tempHot -> sem.caution
-                else -> sem.tempCurve
-            }
-            MetricCard(
-                label = "Temperature",
-                iconVec = Icons.Rounded.Thermostat,
-                value = s.tempC?.let { Calc.fmtTempValue(it) } ?: "—",
-                unit = if (s.tempC != null) Calc.tempUnit() else null,
-                sub = if (s.tempC != null) heat.first + (repo.cpuTemp?.let { " · CPU ${Calc.fmtTempShort(it, 0)}" } ?: "") else "Unavailable",
-                accentColor = tempAccent,
-                containerColor = if ((s.tempC ?: 0.0) >= 43.0) sem.criticalContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                sharedKey = "tile_temp",
-                modifier = Modifier.weight(1f),
-                onClick = { open("temperature") }
-            )
-        }
-
-        // Inline Health History Sparkline Card (when readings exist)
-        val readings = remember(repo.readings) { repo.readings.sortedBy { it.ts } }
-        if (readings.size >= 2) {
-            Spacer(Modifier.height(12.dp))
-            AppCard(
-                modifier = Modifier.staggeredEnter(2),
-                sharedKey = "tile_history",
-                onClick = { open("history") },
-                padding = PaddingValues(16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Health trend", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    val diff = readings.last().mah - readings.first().mah
-                    Pill(
-                        "${if (diff >= 0) "+" else "−"}${Calc.fmtInt(abs(diff))} mAh",
-                        container = MaterialTheme.colorScheme.secondaryContainer,
-                        content = MaterialTheme.colorScheme.onSecondaryContainer
+    val detailsCard: @Composable (Modifier, Boolean) -> Unit = { mod, includeHeader ->
+        val detailCount = if (showHistoryRow) 3 else 2
+        Column(mod) {
+            if (includeHeader) SectionLabel("Details")
+            GroupedContainer(detailCount, modifier = Modifier.staggeredEnter(3)) { idx, shape ->
+                when {
+                    idx == 0 -> GroupedActionTile(
+                        title = "Wear estimate",
+                        subtitle = when {
+                            wear.cycleBased -> "${Calc.fmtNumber(wear.lostPer100 ?: 0.0, 2)}% lost per 100 cycles"
+                            wear.available -> "${Calc.fmtNumber(wear.lostPerMonth ?: 0.0, 2)}% lost per month"
+                            else -> "Needs 20 cycles or 2 weeks of readings"
+                        },
+                        value = when {
+                            wear.cycleBased && wear.cyclesTo80 != null -> "~${wear.cyclesTo80.roundToInt()} cyc"
+                            wear.available && wear.monthsTo80 != null -> "~${wear.monthsTo80.roundToInt()} mo"
+                            else -> null
+                        },
+                        icon = Icons.AutoMirrored.Rounded.TrendingDown,
+                        shape = shape,
+                        sharedKey = "tile_wear",
+                        onClick = { open("wear") }
+                    )
+                    showHistoryRow && idx == 1 -> GroupedActionTile(
+                        title = "Health history",
+                        subtitle = Calc.plural(repo.readings.size, "saved full-charge reading"),
+                        value = repo.readings.lastOrNull()?.let { "${Calc.fmtInt(it.mah)} mAh" },
+                        icon = Icons.Rounded.AutoGraph,
+                        shape = shape,
+                        sharedKey = "tile_history",
+                        onClick = { open("history") }
+                    )
+                    else -> GroupedActionTile(
+                        title = "How it's measured",
+                        subtitle = if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} of ${Calc.plural(h.methods.size, "method")} weighted" else "Charge counter & battery chip",
+                        icon = Icons.Rounded.Shield,
+                        shape = shape,
+                        onClick = { open("how") }
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                LineChart(
-                    points = readings.map { it.ts.toFloat() to it.mah.toFloat() },
-                    color = MaterialTheme.colorScheme.primary,
-                    height = 88.dp
-                )
-            }
-        }
-
-        // Calm Details section (Overnight lives in Drain & History — zero duplication!)
-        val showHistoryRow = readings.size < 2
-        val detailCount = if (showHistoryRow) 3 else 2
-        SectionLabel("Details")
-        GroupedContainer(detailCount, modifier = Modifier.staggeredEnter(3)) { idx, shape ->
-            when {
-                idx == 0 -> GroupedActionTile(
-                    title = "Wear estimate",
-                    subtitle = when {
-                        wear.cycleBased -> "${Calc.fmtNumber(wear.lostPer100 ?: 0.0, 2)}% lost per 100 cycles"
-                        wear.available -> "${Calc.fmtNumber(wear.lostPerMonth ?: 0.0, 2)}% lost per month"
-                        else -> "Needs 20 cycles or 2 weeks of readings"
-                    },
-                    value = when {
-                        wear.cycleBased && wear.cyclesTo80 != null -> "~${wear.cyclesTo80.roundToInt()} cyc"
-                        wear.available && wear.monthsTo80 != null -> "~${wear.monthsTo80.roundToInt()} mo"
-                        else -> null
-                    },
-                    icon = Icons.AutoMirrored.Rounded.TrendingDown,
-                    shape = shape,
-                    sharedKey = "tile_wear",
-                    onClick = { open("wear") }
-                )
-                showHistoryRow && idx == 1 -> GroupedActionTile(
-                    title = "Health history",
-                    subtitle = Calc.plural(repo.readings.size, "saved full-charge reading"),
-                    value = repo.readings.lastOrNull()?.let { "${Calc.fmtInt(it.mah)} mAh" },
-                    icon = Icons.Rounded.AutoGraph,
-                    shape = shape,
-                    sharedKey = "tile_history",
-                    onClick = { open("history") }
-                )
-                else -> GroupedActionTile(
-                    title = "How it's measured",
-                    subtitle = if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} of ${Calc.plural(h.methods.size, "method")} weighted" else "Charge counter & battery chip",
-                    icon = Icons.Rounded.Shield,
-                    shape = shape,
-                    onClick = { open("how") }
-                )
             }
         }
     }
@@ -506,9 +500,62 @@ fun HealthScreen(
                     }
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1.1f)) { heroSection() }
-                    Column(Modifier.weight(1f)) { insightsSection(true) }
+                // Top Bento row: Hero balanced against a tight equal-height metric grid (zero dead void!)
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    heroCard(Modifier.weight(1.15f).fillMaxHeight())
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().staggeredEnter(1),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        when {
+                            avgLifeHrs != null && fullChargeMs != null -> {
+                                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    fullLastsCard(Modifier.weight(1f).fillMaxHeight())
+                                    fullChargeCard(Modifier.weight(1f).fillMaxHeight())
+                                }
+                                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    careCard(Modifier.weight(1f).fillMaxHeight())
+                                    tempCard(Modifier.weight(1f).fillMaxHeight())
+                                }
+                            }
+                            avgLifeHrs != null -> {
+                                fullLastsCard(Modifier.fillMaxWidth().weight(1f))
+                                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    careCard(Modifier.weight(1f).fillMaxHeight())
+                                    tempCard(Modifier.weight(1f).fillMaxHeight())
+                                }
+                            }
+                            fullChargeMs != null -> {
+                                fullChargeCard(Modifier.fillMaxWidth().weight(1f))
+                                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    careCard(Modifier.weight(1f).fillMaxHeight())
+                                    tempCard(Modifier.weight(1f).fillMaxHeight())
+                                }
+                            }
+                            else -> {
+                                careCard(Modifier.fillMaxWidth().weight(1f))
+                                tempCard(Modifier.fillMaxWidth().weight(1f))
+                            }
+                        }
+                    }
+                }
+                calibrationTip()
+                Spacer(Modifier.height(12.dp))
+                // Bottom Bento row: Health trend chart paired evenly with Details
+                if (readings.size >= 2) {
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        trendCard(Modifier.weight(1.25f).fillMaxHeight(), 120.dp)
+                        detailsCard(Modifier.weight(1f).fillMaxHeight(), true)
+                    }
+                } else {
+                    detailsCard(Modifier.fillMaxWidth(), true)
                 }
             }
         } else {
@@ -545,8 +592,25 @@ fun HealthScreen(
                     }
                 )
                 Spacer(Modifier.height(10.dp))
-                heroSection()
-                insightsSection(false)
+                heroCard(Modifier.fillMaxWidth())
+                calibrationTip()
+                if (avgLifeHrs != null || fullChargeMs != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (avgLifeHrs != null) fullLastsCard(Modifier.weight(1f).fillMaxHeight())
+                        if (fullChargeMs != null) fullChargeCard(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).staggeredEnter(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    careCard(Modifier.weight(1f).fillMaxHeight())
+                    tempCard(Modifier.weight(1f).fillMaxHeight())
+                }
+                if (readings.size >= 2) {
+                    Spacer(Modifier.height(12.dp))
+                    trendCard(Modifier.fillMaxWidth(), 88.dp)
+                }
+                detailsCard(Modifier.fillMaxWidth(), true)
             }
         }
     }
