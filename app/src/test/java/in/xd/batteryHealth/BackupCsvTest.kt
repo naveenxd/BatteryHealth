@@ -81,4 +81,20 @@ class BackupCsvTest {
         assertTrue(lines[0].contains("deep_sleep_pct,wake_checks"))
         assertTrue(lines[1].contains(",8.00,80,77,3,150,0.38,88.5,2"))
     }
+
+    @Test
+    fun buildReadingsCsvExportsHealthPercentAndHandlesMissingRatedCapacity() {
+        val readings = listOf(
+            Reading(ts = 1_700_000_000_000L, mah = 4650),
+            Reading(ts = 1_700_086_400_000L, mah = 4600)
+        )
+        val lines = BackupManager.buildReadingsCsv(readings, originalMah = 5000).trim().lines()
+        assertEquals(3, lines.size)
+        assertEquals("date,time,capacity_mah,original_mah,health_pct", lines[0])
+        assertTrue(lines[1].endsWith(",4600,5000,92.0"))
+        assertTrue(lines[2].endsWith(",4650,5000,93.0"))
+
+        val noRated = BackupManager.buildReadingsCsv(readings, originalMah = null).trim().lines()
+        assertTrue(noRated[1].endsWith(",4600,,"))
+    }
 }

@@ -251,6 +251,25 @@ object BackupManager {
         return sb.toString()
     }
 
+    internal fun buildReadingsCsv(readings: List<Reading>, originalMah: Int?): String {
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+        val sb = StringBuilder()
+        sb.appendLine("date,time,capacity_mah,original_mah,health_pct")
+        readings.sortedByDescending { it.ts }.forEach { r ->
+            val health = originalMah?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", r.mah * 100.0 / it) }.orEmpty()
+            val row = listOf(
+                dateFmt.format(Date(r.ts)),
+                timeFmt.format(Date(r.ts)),
+                r.mah.toString(),
+                originalMah?.takeIf { it > 0 }?.toString().orEmpty(),
+                health
+            )
+            sb.appendLine(row.joinToString(",") { csvCell(it) })
+        }
+        return sb.toString()
+    }
+
     private fun writeShareCsv(context: Context, prefix: String, content: String): File {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -265,4 +284,7 @@ object BackupManager {
 
     fun exportNightsCsv(context: Context, repo: AppRepo): File =
         writeShareCsv(context, "nights", buildNightsCsv(repo.nights))
+
+    fun exportReadingsCsv(context: Context, repo: AppRepo): File =
+        writeShareCsv(context, "readings", buildReadingsCsv(repo.readings, repo.snapshot.capacityMah))
 }

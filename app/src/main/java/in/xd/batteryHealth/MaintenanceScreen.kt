@@ -105,7 +105,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
     SubScreen(title = "Maintenance & Data", subtitle = "Backup, export CSV & reset", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
         SectionLabel("Backup & export")
-        GroupedContainer(5) { i, shape ->
+        GroupedContainer(6) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile(
                     title = "Save JSON backup",
@@ -165,7 +165,7 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                         }
                     }
                 )
-                else -> GroupedActionTile(
+                4 -> GroupedActionTile(
                     title = "Export overnight CSV",
                     shape = shape,
                     subtitle = "${Calc.plural(repo.nights.size, "saved night")} & deep sleep",
@@ -179,6 +179,25 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                                 val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportNightsCsv(context, repo) } }
                                 res.onSuccess { file ->
                                     runCatching { Sharing.shareFile(context, file, "text/csv", "Export overnight drain") }
+                                }.onFailure { repo.showNotice("Could not create CSV") }
+                            }
+                        }
+                    }
+                )
+                else -> GroupedActionTile(
+                    title = "Export readings CSV",
+                    shape = shape,
+                    subtitle = "${Calc.plural(repo.readings.size, "saved full-charge reading")}",
+                    value = "Share",
+                    icon = Icons.Rounded.TableChart,
+                    onClick = {
+                        if (repo.readings.isEmpty()) {
+                            repo.showNotice("No full-charge readings to export yet")
+                        } else {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { runCatching { BackupManager.exportReadingsCsv(context, repo) } }
+                                res.onSuccess { file ->
+                                    runCatching { Sharing.shareFile(context, file, "text/csv", "Export health readings") }
                                 }.onFailure { repo.showNotice("Could not create CSV") }
                             }
                         }
