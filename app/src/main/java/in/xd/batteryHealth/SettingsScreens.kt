@@ -272,10 +272,11 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 },
                 icon = Icons.Rounded.Bedtime
             )
+            val fontIdx = idx++
             GroupedToggleTile(
                 title = "Use system font",
                 subtitle = if (prefs.useSystemFont) "Using your device's default font" else "Using rounded Google Sans Flex",
-                shape = groupedItemShape(idx++, itemCount),
+                shape = groupedItemShape(fontIdx, itemCount, openBottom = true),
                 checked = prefs.useSystemFont,
                 onCheckedChange = {
                     prefs.useSystemFont = it
@@ -283,6 +284,36 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 },
                 icon = Icons.Rounded.TextFields
             )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(groupedItemShape(fontIdx, itemCount, openTop = true))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(start = 70.dp, end = 16.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "83%",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily).tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Battery Health",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    Text(
+                        "4,976 / 5,000 mAh · Live preview",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
             GroupedToggleTile(
                 title = "Bottom bar labels",
                 subtitle = if (prefs.showNavLabels) "Show tab names under icons" else "Icon-only floating pill",
