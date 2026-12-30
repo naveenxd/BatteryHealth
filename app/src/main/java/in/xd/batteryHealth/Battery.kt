@@ -123,15 +123,33 @@ object BatteryReader {
         } catch (_: Throwable) { null }
     }
 
+    internal fun resolveCurrentMa(
+        raw: Int,
+        voltageMv: Int?,
+        cells: Int,
+        forceMicro: Boolean,
+        autoMicro: Boolean,
+        inverted: Boolean
+    ): Double {
+        val rawAbs = abs(raw.toLong())
+        val implausibleAsMa = voltageMv != null && voltageMv > 0 &&
+            (rawAbs.toDouble() * voltageMv * cells.coerceAtLeast(1) / 1_000_000.0) > 240.0
+        val useMicro = forceMicro || autoMicro || rawAbs > 100_000L || implausibleAsMa
+        var ma = raw / if (useMicro) 1000.0 else 1.0
+        if (inverted) ma = -ma
+        return ma
+    }
+
     fun readAverageCurrent(context: Context, prefs: Prefs): Double? {
         return try {
             val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val raw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
             if (raw == Int.MIN_VALUE) return null
-            val scale = if (prefs.currentMicro || abs(raw.toLong()) > 100_000L) 1000.0 else 1.0
-            var ma = raw / scale
-            if (prefs.currentInverted) ma = -ma
-            ma
+            if (abs(raw.toLong()) > 100_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val volt = normalizeVoltageMv(intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.toLong())
+            val cells = prefs.cells.takeIf { it in 1..2 } ?: if ((volt ?: 0) > 5000) 2 else 1
+            resolveCurrentMa(raw, volt, cells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted)
         } catch (_: Throwable) { null }
     }
 
@@ -213,19 +231,17 @@ object BatteryReader {
         }
         val counterUah = readChargeCounterUah(context, level)
         val counter = counterUah?.let { (it / 1000L).toInt() }?.takeIf { it > 0 }
+        val detectedCells = prefs.cells.takeIf { it in 1..2 } ?: if ((voltage ?: 0) > 5000) 2 else 1
         val rawCurrent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Int.MIN_VALUE }
-        var currentMa: Double? = rawCurrent?.let { raw ->
-            val scale = if (prefs.currentMicro || abs(raw.toLong()) > 100_000L) 1000.0 else 1.0
-            var ma = raw / scale
-            if (prefs.currentInverted) ma = -ma
-            ma
+        val currentMa: Double? = rawCurrent?.let { raw ->
+            if (abs(raw.toLong()) > 100_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
+            resolveCurrentMa(raw, voltage, detectedCells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted)
         }
         val tech = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() }
         val healthFlag = intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, 1) ?: 1
         val chip = readChip(intent)
         val phoneCapacity = readPhoneCapacity(context)
         val original = if (prefs.designMah > 0) prefs.designMah else phoneCapacity
-        val detectedCells = prefs.cells.takeIf { it in 1..2 } ?: if ((voltage ?: 0) > 5000) 2 else 1
         val eta = bm.computeChargeTimeRemaining().takeIf { it > 0 }
         return Snapshot(
             level = level, status = status, plug = plug, voltageMv = voltage, tempC = temp,

@@ -146,6 +146,10 @@ class Prefs(context: Context) {
     var currentMicro: Boolean
         get() = sp.getBoolean("current_micro", false)
         set(v) = sp.edit().putBoolean("current_micro", v).apply()
+    /** Auto-latched once a device reports |raw current| > 100,000 so low trickle dips stay in µA instead of spiking 1000×. */
+    var autoCurrentMicro: Boolean
+        get() = sp.getBoolean("auto_current_micro", false)
+        set(v) = sp.edit().putBoolean("auto_current_micro", v).apply()
     var currentInverted: Boolean
         get() = sp.getBoolean("current_inverted", false)
         set(v) = sp.edit().putBoolean("current_inverted", v).apply()

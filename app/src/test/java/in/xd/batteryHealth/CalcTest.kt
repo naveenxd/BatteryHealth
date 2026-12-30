@@ -98,4 +98,30 @@ class CalcTest {
         assertTrue(Calc.fmtRelativeDayTime(dec31, nowMs = jan1).startsWith("Yesterday,"))
         assertTrue(Calc.fmtRelativeDayTime(dec30, nowMs = jan1).startsWith("30 Dec,"))
     }
+
+    @Test
+    fun resolveCurrentMaPreventsDualCellMicroAmpSpikes() {
+        // Trickle dip below 100,000 uA on a dual-cell tablet (~4.4 V x 2): must NOT read as 426.8 W.
+        val implausibleTrickle = BatteryReader.resolveCurrentMa(
+            raw = 48_500, voltageMv = 4400, cells = 2,
+            forceMicro = false, autoMicro = false, inverted = false
+        )
+        assertEquals(48.5, implausibleTrickle, 0.01)
+
+        // Once autoMicro latches after seeing >100,000 uA, low trickle readings stay scaled in mA.
+        val latchedLow = BatteryReader.resolveCurrentMa(
+            raw = 12_000, voltageMv = 4400, cells = 2,
+            forceMicro = false, autoMicro = true, inverted = false
+        )
+        assertEquals(12.0, latchedLow, 0.01)
+
+        // Normal >100,000 uA charging current scales to mA cleanly.
+        assertEquals(487.0, BatteryReader.resolveCurrentMa(487_000, 4400, 2, false, false, false), 0.01)
+
+        // Genuine mA device stays unscaled.
+        assertEquals(1200.0, BatteryReader.resolveCurrentMa(1200, 4300, 1, false, false, false), 0.01)
+
+        // Sign inversion applies after scaling.
+        assertEquals(-487.0, BatteryReader.resolveCurrentMa(487_000, 4400, 2, false, false, true), 0.01)
+    }
 }
