@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.9.2] - 2026-12-30
+
+### Fixed
+- **Estimated power for truncated-volt drivers (e.g. realme 12+ `RMX3867` on Android 16)**: when a phone reports raw integer Volts (`3..5` single-cell or `6..9` dual-cell) and blocks sysfs, estimates per-cell voltage from a Li-ion curve to keep live power, charge curves, and charging time tracking working — while keeping the real **Voltage** chip honest (`—`) and marking estimated values with `~` across **Info**, **Charge**, **Health**, **Notification**, and **Widgets**.
+- **Missing-power charge session charts**: saved sessions with no live power readings now open on the **Level** tab automatically instead of a blank `0–10 W` grid, and tapping **Power** displays an honest note with a charge-counter average watt estimate.
+- **Cross-OEM sensor normalization**: added voltage support for µV, mV, centivolts (`420`/`840`), and decivolts (`42`/`84`); tightened the auto-µA latch (`40,000`) with `150 W` charging / `35 W` discharging guards and `Int.MAX_VALUE` / `>100 A` rejection; added `EXTRA_TEMPERATURE` millidegree scaling; fixed the `thermal_zone` `0.1 °C` CPU temperature scaling bug (`450` → `45.0 °C`); bounded `charge_counter` to `50,000 mAh`; clamped `level` to `0..100` and phone ETA to `1 s..24 h`; used `estimatedVoltageMv` inside `chargeEtaMs`; and added a non-root dual-cell `counterMah` hint.
+
 ## [v1.9.1] - 2026-12-30
 
 ### Fixed
