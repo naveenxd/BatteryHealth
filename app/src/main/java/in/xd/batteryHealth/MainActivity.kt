@@ -861,6 +861,7 @@ private fun RouteHost(route: String, repo: AppRepo, close: () -> Unit, open: (St
         route == "overnight" -> OvernightScreen(repo, close)
         route == "share" -> ShareHealthScreen(repo, close)
         route == "charge_history" -> ChargeHistoryScreen(repo, close, open)
+        route == "compare_charges" -> CompareChargesScreen(repo, close)
         parts[0] == "session" -> SessionDetailScreen(repo, parts.getOrNull(1)?.toLongOrNull() ?: 0L, close)
         route == "battery_use" -> TopBatteryUseScreen(repo, close, open)
         route == "use_history" -> BatteryUseHistoryScreen(repo, close, open)
