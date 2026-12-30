@@ -60,10 +60,6 @@ fun SessionDetailChart(
     val sem = batteryColors
     val scheme = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    var mode by remember { mutableStateOf(0) } // 0 Power, 1 Level, 2 Temp
-    var showPeak by remember { mutableStateOf(false) }
-    var scrubIdx by remember { mutableStateOf<Int?>(null) }
-
     val samples = session.samples
     if (samples.size < 2) {
         Text(
@@ -75,9 +71,21 @@ fun SessionDetailChart(
         return
     }
 
+    val hasPower = remember(samples, session.peakW) {
+        session.peakW > 0.05 || samples.any { maxOf(it.watts, it.highW) > 0.05 }
+    }
+    var mode by remember(session.start, hasPower) { mutableStateOf(if (hasPower) 0 else 1) } // 0 Power, 1 Level, 2 Temp
+    var showPeak by remember { mutableStateOf(false) }
+    var scrubIdx by remember { mutableStateOf<Int?>(null) }
+
     val hasTwoPowers = remember(samples) { samples.any { it.highW > it.watts + 0.15 } }
     val hasTemp = remember(samples) { samples.any { it.tempC > 0.1 } }
     val activeMode = if (mode == 2 && !hasTemp) 1 else mode
+    val estAvgFromMah = remember(session.addedMah, session.durationMs) {
+        if (session.addedMah > 0 && session.durationMs >= 60_000L) {
+            (session.addedMah * 4.05) / (session.durationMs / 3_600_000.0)
+        } else null
+    }
 
     val avgW = session.avgW
     val maxTemp = if (session.maxTemp > 0.0) session.maxTemp else samples.maxOfOrNull { it.tempC }?.takeIf { it > 0.1 }
@@ -199,7 +207,11 @@ fun SessionDetailChart(
         // 2×2 tonal stat cells (ColorOS Enhancer ChargeChart layout)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val (s1v, s1l) = when (activeMode) {
-                0 -> (if (avgW > 0.05) "${Calc.fmtNumber(avgW)} W" else "—") to "Average power"
+                0 -> when {
+                    avgW > 0.05 -> "${Calc.fmtNumber(avgW)} W" to "Average power"
+                    estAvgFromMah != null -> "~${Calc.fmtNumber(estAvgFromMah)} W" to "Est. avg power"
+                    else -> "—" to "Average power"
+                }
                 1 -> "+$gainedPct%" to "Battery gained"
                 else -> (minTemp?.let { Calc.fmtTempShort(it, 0) } ?: "—") to "Coolest"
             }
@@ -267,7 +279,36 @@ fun SessionDetailChart(
         Spacer(Modifier.height(8.dp))
 
         // Plot with right-aligned tnum labels, dotted idle gaps, shaded peak-power band & scrub crosshair
-        Row(Modifier.fillMaxWidth().height(162.dp)) {
+        if (activeMode == 0 && !hasPower) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(162.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(scheme.surfaceContainer)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "No live power readings saved",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = scheme.onSurface,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (estAvgFromMah != null)
+                            "Estimated ~${Calc.fmtNumber(estAvgFromMah)} W avg from charge counter. Future charges will plot estimated power automatically."
+                        else
+                            "Phone driver didn't report millivolts. Switch to Level or Temp to view this session.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        } else Row(Modifier.fillMaxWidth().height(162.dp)) {
             Box(
                 Modifier
                     .weight(1f)
