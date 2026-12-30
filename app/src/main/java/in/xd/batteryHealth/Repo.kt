@@ -1287,6 +1287,7 @@ class AppRepo private constructor(context: Context) {
         prefs.chargeAlert = true; prefs.chargeAlertLevel = 80
         prefs.tempAlert = true; prefs.tempAlertC = 42
         prefs.nightAuto = true; prefs.nightNotify = true
+        prefs.calibrationTipDismissed = false
         prefs.setFlag("charge_fired", false); prefs.setFlag("temp_fired", false)
         if (includeSetup) { prefs.setupDone = false; prefs.setupStep = 0 }
         // Drop any day-keyed time-at-100% counters as part of the full reset.

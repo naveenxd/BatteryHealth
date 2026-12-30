@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -70,6 +73,7 @@ fun HealthScreen(
     scrollState: ScrollState = rememberScrollState()
 ) {
     repo.uiVersion
+    repo.prefsVersion
     val s = repo.snapshot
     val h = repo.health
     val prefs = repo.prefs
@@ -288,6 +292,55 @@ fun HealthScreen(
                     style = MaterialTheme.typography.labelSmall.tabular(),
                     color = heroInk.copy(alpha = 0.74f)
                 )
+            }
+        }
+
+        // Dismissible calibration guide when no 100% full-charge reading exists yet
+        if (repo.readings.isEmpty() && !prefs.calibrationTipDismissed) {
+            Spacer(Modifier.height(10.dp))
+            AppCard(
+                modifier = Modifier.staggeredEnter(1),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                padding = PaddingValues(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(top = 2.dp).size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Charge to 100% once",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Partial charges can swing high or low on some phones. One cool charge to 100% anchors a direct reading.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.84f)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            prefs.calibrationTipDismissed = true
+                            repo.notifyPrefs()
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Dismiss tip",
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -677,13 +730,43 @@ fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
         } else {
             GroupedContainer(readings.size) { i, shape ->
                 val r = readings[i]
-                GroupedActionTile(
-                    title = "${Calc.fmtInt(r.mah)} mAh",
-                    subtitle = Calc.fmtDateTime(r.ts),
-                    value = orig?.takeIf { it > 0 }?.let { "${Calc.fmtNumber(r.mah * 100.0 / it)}%" },
-                    shape = shape,
-                    showChevron = false
-                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${Calc.fmtInt(r.mah)} mAh",
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            Calc.fmtDateTime(r.ts),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    orig?.takeIf { it > 0 }?.let {
+                        Text(
+                            "${Calc.fmtNumber(r.mah * 100.0 / it)}%",
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
+                    }
+                    IconButton(onClick = { pendingDelete = r }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete reading",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = PillShape) {

@@ -44,6 +44,9 @@ class Prefs(context: Context) {
     var useSystemFont: Boolean
         get() = sp.getBoolean("use_system_font", false)
         set(v) = sp.edit().putBoolean("use_system_font", v).apply()
+    var calibrationTipDismissed: Boolean
+        get() = sp.getBoolean("calibration_tip_dismissed", false)
+        set(v) = sp.edit().putBoolean("calibration_tip_dismissed", v).apply()
     var useFahrenheit: Boolean
         get() = sp.getBoolean("use_fahrenheit", false)
         set(v) = sp.edit().putBoolean("use_fahrenheit", v).apply()
