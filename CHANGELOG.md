@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.8.0] - 2026-12-30
+
+### Added
+- **Use system font toggle**: switch instantly between rounded Google Sans Flex and your device's default font in **Settings → Appearance**, complete with a live typography preview, Settings search support, and backup/restore sync.
+- **Floating tablet navigation rail**: replaced the bare edge-docked `NavigationRail` on tablets and wide screens with a floating M3 Expressive capsule rail featuring a Cookie badge, centered tab pills, live charging dot, and an ergonomic bottom Settings button.
+- **Individual log deletion**: delete single saved charge sessions, discharges, overnight records, and 100% full-charge readings with confirmation dialogs instead of wiping all history.
+- **Per-charger comparison card**: once you tag charges with 2+ different chargers/cables (via `History → Charges → charge → Details & tag`), a **Fastest / Coolest** comparison strip appears automatically.
+- **Charge throttling detection**: highlights sustained post-peak power drops (`≤65%` of peak, `≥10 W`) inside **Charge Session → Details**.
+- **Care Score highlights**: tracks your best Care Score and surfaces your cleanest habit and biggest wear source on **Battery Care**.
+- **Week-over-week History deltas**: shows compact `↑/↓` trend deltas against the previous 7 days on **This week** (`Avg SOT`, `Night /h`, and `Charges`) with equal-height pill tiles.
+- **Full-charge readings CSV export & last backup timestamp**: export saved 100% readings from **Settings → Maintenance & data**, and see when your last JSON backup was saved.
+- **Raw sensor probe & ZIP diagnostics bundle**: inspect raw `EXTRA_VOLTAGE`, `CURRENT_NOW`, `CHARGE_COUNTER`, and readable sysfs nodes in Diagnostics, and share a single `.zip` bundling `diagnostics.txt` plus all non-empty CSV logs.
+- **Calibration guide & reading outlier flags**: shows a dismissible `Charge to 100% once` tip on **Health** before your first full-charge reading, flags `>6%` median outliers in **Saved Readings**, and adds dual-cell mismatch and raw-voltage hints on **Hardware & Chip Info**.
+- **Unit test expansion**: grew JVM unit tests from 38 to 50 covering voltage normalization, health badges, year-boundary relative dates, font search, weekly comparisons, charger comparison, reading outliers, care insights, throttle detection, dual-cell hints, and readings CSV export.
+
+### Fixed
+- **OEM raw voltage bug (e.g. realme Android 16)**: rejects implausible raw `EXTRA_VOLTAGE` values (such as raw Volts `3` displaying as `0.003 V`), continues checking remaining sysfs nodes when earlier files return invalid values, and logs raw voltage values in Diagnostics.
+- **Misleading `Like New` health badge**: low-confidence single partial-charge estimates and `>100%` non-direct readings now display **`Preliminary`** (disagreeing methods show **`Mixed`**) with a clearer footer prompt and share card label.
+- **Onboarding permissions overhaul**: made **Setup → Permissions** react to `ON_RESUME`, pref updates, and monitor state; checked `NotificationManagerCompat.areNotificationsEnabled()`; handled denied/blocked notifications by routing to App Notification Settings; added live `Unrestricted` / `Set up` battery optimization status with a one-tap system dialog (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) and App Info fallback; updated **All set** and **Advanced Mode** summaries; and added `BackHandler` step navigation.
+- **Thread safety & edge conditions**: synchronized repository mutation methods and log writes (`diagLock`), moved backup restore off `Dispatchers.IO`, guarded full-charge readings (`500..30,000 mAh`), made integer-boundary `lb` tracking strictly monotonic, fixed year-boundary `Dec 31 → Jan 1` relative dates, removed unreachable `capRun` code, and renamed `"overnight candidate started"` to `"screen-off candidate started"`.
+- **UI & copy polish**: equalized `WeeklySummaryStrip` pill heights, aligned `ReadingsScreen` row spacing and typography, and fixed `"Need 1 more charges"` → `"Need 1 more charge"` on **Care score**.
+
 ## [v1.7.0] - 2026-12-29
 
 ### Added
