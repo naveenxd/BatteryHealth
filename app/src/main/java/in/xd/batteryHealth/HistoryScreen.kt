@@ -186,9 +186,9 @@ fun HistoryScreen(
                 totalCount == 0 -> "No logs yet"
                 else -> "$totalCount saved"
             },
-            action = {
-                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-            }
+            action = if (!LocalHasNavRail.current) {
+                { TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") }) }
+            } else null
         )
 
         Spacer(Modifier.height(8.dp))

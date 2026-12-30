@@ -133,9 +133,9 @@ fun ChargeScreen(
             },
             liveDot = chargingNow,
             liveColor = sem.charging,
-            action = {
-                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-            }
+            action = if (!LocalHasNavRail.current) {
+                { TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") }) }
+            } else null
         )
 
         Spacer(Modifier.height(10.dp))
@@ -321,9 +321,9 @@ fun DrainScreen(
             },
             liveDot = !s.plugged && prefs.monitor,
             liveColor = sem.discharging,
-            action = {
-                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-            }
+            action = if (!LocalHasNavRail.current) {
+                { TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") }) }
+            } else null
         )
 
         Spacer(Modifier.height(10.dp))

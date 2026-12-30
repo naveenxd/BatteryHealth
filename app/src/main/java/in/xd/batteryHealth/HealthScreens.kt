@@ -499,7 +499,9 @@ fun HealthScreen(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                            if (!LocalHasNavRail.current) {
+                                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                            }
                         }
                     }
                 )
@@ -536,7 +538,9 @@ fun HealthScreen(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                            if (!LocalHasNavRail.current) {
+                                TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                            }
                         }
                     }
                 )

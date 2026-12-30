@@ -440,7 +440,9 @@ private fun MainShell(
                         .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
                 )
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
+                    CompositionLocalProvider(LocalHasNavRail provides true) {
+                        TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
+                    }
                 }
             }
         } else {

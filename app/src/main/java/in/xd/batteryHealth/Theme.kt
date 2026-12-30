@@ -418,6 +418,7 @@ val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?
 val LocalAnimatedVisibilityScope = staticCompositionLocalOf<androidx.compose.animation.AnimatedVisibilityScope?> { null }
 
 val LocalFontStyle = staticCompositionLocalOf { AppFontStyle.Flex }
+val LocalHasNavRail = staticCompositionLocalOf { false }
 
 val displayFontFamily: FontFamily
     @Composable

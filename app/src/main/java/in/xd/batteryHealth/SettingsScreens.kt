@@ -194,7 +194,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                     )
                     Text(
                         if (prefs.monitor) "${Build.MODEL} · ${repo.health.healthPct?.let { "${it.roundToInt()}% health" } ?: "${s.level ?: "—"}% now"}"
-                        else "Tap to enable logging, overnight & alerts",
+                        else "Enable logging, overnight & alerts",
                         style = MaterialTheme.typography.bodySmall,
                         color = subInk,
                         maxLines = 1,
