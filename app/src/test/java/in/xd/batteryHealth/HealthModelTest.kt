@@ -124,4 +124,45 @@ class HealthModelTest {
         assertTrue(low.tooLow)
         assertNull(low.healthPct)
     }
+
+    @Test
+    fun normalizeVoltageMvHandlesMvUvAndRejectsRawVoltsOrCorruptValues() {
+        assertNull(BatteryReader.normalizeVoltageMv(null))
+        assertNull(BatteryReader.normalizeVoltageMv(0L))
+        assertNull(BatteryReader.normalizeVoltageMv(-4000L))
+        // realme RMX3867 Android 16 reports raw Volts (3) instead of millivolts
+        assertNull(BatteryReader.normalizeVoltageMv(3L))
+        assertNull(BatteryReader.normalizeVoltageMv(4L))
+        assertNull(BatteryReader.normalizeVoltageMv(999L))
+        assertEquals(3850, BatteryReader.normalizeVoltageMv(3850L))
+        assertEquals(8400, BatteryReader.normalizeVoltageMv(8400L))
+        assertEquals(3850, BatteryReader.normalizeVoltageMv(3_850_000L))
+        assertNull(BatteryReader.normalizeVoltageMv(20_000_000L))
+    }
+
+    @Test
+    fun healthBadgeAvoidsLikeNewOnSinglePartialEstimate() {
+        val partialSession = sessionWithCapacity(50_000L, 20, 63, 5293)
+        val preliminary = Calc.computeHealth(snapshot(level = 42, counterMah = 2004, capacityMah = 5000), emptyList(), listOf(partialSession), emptyList())
+        assertFalse(Calc.hasDirectHealthMethod(preliminary))
+        assertEquals("Preliminary", Calc.healthBadge(preliminary))
+
+        val directChip = Calc.computeHealth(snapshot(capacityMah = 5000, chip = ChipInfo(soh = 92.0)), emptyList(), emptyList(), emptyList())
+        assertTrue(Calc.hasDirectHealthMethod(directChip))
+        assertEquals("Like New", Calc.healthBadge(directChip))
+
+        val degraded = Calc.computeHealth(snapshot(level = 100, counterMah = 3800, capacityMah = 5000), emptyList(), emptyList(), emptyList())
+        assertEquals("Degraded", Calc.healthBadge(degraded))
+
+        val tooLow = Calc.computeHealth(snapshot(level = 30, counterMah = 1400, capacityMah = 5000), emptyList(), emptyList(), emptyList())
+        assertEquals("Below 50%", Calc.healthBadge(tooLow))
+
+        val disagree = Calc.computeHealth(
+            snapshot(capacityMah = 5000),
+            emptyList(),
+            listOf(sessionWithCapacity(10_000L, 20, 80, 5000)),
+            listOf(CapResult(20_000L, 100, 20, 3200, 4000, 5.0, 3200))
+        )
+        assertEquals("Mixed", Calc.healthBadge(disagree))
+    }
 }

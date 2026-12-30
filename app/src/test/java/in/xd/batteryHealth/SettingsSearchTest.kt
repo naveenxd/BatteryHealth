@@ -21,6 +21,9 @@ class SettingsSearchTest {
 
         val fahrenheit = filterSettingsEntries("fahrenheit")
         assertEquals(listOf("settings_appearance_top"), fahrenheit.map { it.route })
+
+        val font = filterSettingsEntries("system font")
+        assertEquals(listOf("settings_appearance_top"), font.map { it.route })
     }
 
     @Test

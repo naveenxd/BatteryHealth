@@ -3,7 +3,9 @@ package `in`.xd.batteryHealth
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 
 class CalcTest {
     @After
@@ -84,5 +86,16 @@ class CalcTest {
         val result = Calc.weightedMedianCapacity(sessions)!!
         assertEquals(5025.0, result.first, 60.0)
         assertEquals(2, result.second)
+    }
+
+    @Test
+    fun fmtRelativeDayTimeHandlesYearBoundary() {
+        val dec31 = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 31, 22, 15, 0) }.timeInMillis
+        val jan1 = Calendar.getInstance().apply { set(2027, Calendar.JANUARY, 1, 9, 0, 0) }.timeInMillis
+        val dec30 = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 30, 14, 30, 0) }.timeInMillis
+
+        assertTrue(Calc.fmtRelativeDayTime(jan1, nowMs = jan1).startsWith("Today,"))
+        assertTrue(Calc.fmtRelativeDayTime(dec31, nowMs = jan1).startsWith("Yesterday,"))
+        assertTrue(Calc.fmtRelativeDayTime(dec30, nowMs = jan1).startsWith("30 Dec,"))
     }
 }
