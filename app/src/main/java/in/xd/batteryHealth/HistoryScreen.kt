@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Science
@@ -143,6 +145,7 @@ fun HistoryScreen(
     val prefs = repo.prefs
     val totalCount = repo.sessions.size + repo.discharges.size + repo.nights.size
     var expandedChargeKey by remember { mutableStateOf<Long?>(null) }
+    var selectedPreviewKey by remember { mutableStateOf<String?>(null) }
     var showAllEntries by remember { mutableStateOf(false) }
 
     val allEntries = remember(repo.uiVersion) {
@@ -161,14 +164,22 @@ fun HistoryScreen(
         list.sortedByDescending { it.sortTs }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = Spacing.md)
-            .padding(bottom = Spacing.bottomBarClearance)
-            .navigationBarsPadding()
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val twoPane = maxWidth >= 840.dp
+        val activeEntry = remember(allEntries, selectedPreviewKey) {
+            when {
+                selectedPreviewKey != null -> allEntries.firstOrNull { entryKey(it) == selectedPreviewKey }
+                else -> allEntries.firstOrNull()
+            }
+        }
+        val listContent: @Composable (Modifier) -> Unit = { listMod ->
+            Column(
+                listMod
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = if (twoPane) 0.dp else Spacing.md)
+                    .padding(bottom = if (twoPane) Spacing.md else Spacing.bottomBarClearance)
+                    .navigationBarsPadding()
+            ) {
         PageHeader(
             title = "History",
             kicker = when {
@@ -239,9 +250,15 @@ fun HistoryScreen(
                                                     live = entry.live,
                                                     index = idx,
                                                     count = dayList.size,
-                                                    expanded = isOpen,
-                                                    onToggle = { expandedChargeKey = if (isOpen) null else entry.session.start },
-                                                    onOpenDetail = { open("session:${entry.session.start}") },
+                                                    expanded = if (twoPane) false else isOpen,
+                                                    onToggle = {
+                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        else expandedChargeKey = if (isOpen) null else entry.session.start
+                                                    },
+                                                    onOpenDetail = {
+                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        else open("session:${entry.session.start}")
+                                                    },
                                                     ratedMah = s.capacityMah
                                                 )
                                             }
@@ -253,14 +270,20 @@ fun HistoryScreen(
                                                     repo = repo,
                                                     index = idx,
                                                     count = dayList.size,
-                                                    onClick = { open("discharge:${entry.record.start}") }
+                                                    onClick = {
+                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        else open("discharge:${entry.record.start}")
+                                                    }
                                                 )
                                             }
                                             is HistoryEntry.Night -> {
                                                 NightHistoryTile(
                                                     night = entry.record,
                                                     shape = groupedItemShape(idx, dayList.size),
-                                                    onClick = { open("overnight") }
+                                                    onClick = {
+                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        else open("overnight")
+                                                    }
                                                 )
                                             }
                                         }
@@ -329,6 +352,15 @@ fun HistoryScreen(
                             if (repo.sessions.size >= 2) {
                                 Spacer(Modifier.height(10.dp))
                                 ChargingTrendCard(sessions = repo.sessions)
+                                if (repo.sessions.count { it.samples.size >= 2 } >= 2) {
+                                    Spacer(Modifier.height(10.dp))
+                                    TonalButton(
+                                        text = "Compare 2 charges",
+                                        icon = Icons.AutoMirrored.Rounded.CompareArrows,
+                                        onClick = { open("compare_charges") },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                             val grouped = chargeSessions.groupBy { (ses, live) -> if (live) "Today" else dayGroupLabel(ses.end.coerceAtLeast(ses.start)) }
                             grouped.forEach { (dayLabel, dayList) ->
@@ -473,6 +505,93 @@ fun HistoryScreen(
                     }
                 }
             }
+        }
+        }
+        }
+
+        if (twoPane) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                listContent(Modifier.weight(1f))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 74.dp, bottom = Spacing.md)
+                        .navigationBarsPadding()
+                ) {
+                    HistoryPreviewPane(entry = activeEntry, repo = repo, open = open)
+                }
+            }
+        } else {
+            listContent(Modifier.fillMaxSize())
+        }
+    }
+}
+
+private fun entryKey(entry: HistoryEntry): String = when (entry) {
+    is HistoryEntry.Charge -> "c:${entry.session.start}"
+    is HistoryEntry.Drain -> "d:${entry.record.start}"
+    is HistoryEntry.Night -> "n:${entry.record.start}"
+}
+
+@Composable
+private fun HistoryPreviewPane(entry: HistoryEntry?, repo: AppRepo, open: (String) -> Unit) {
+    if (entry == null) {
+        AppCard {
+            Text("Select an entry", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(4.dp))
+            Text("Tap any charge, discharge, or overnight log to inspect its details here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    when (entry) {
+        is HistoryEntry.Charge -> {
+            val s = entry.session
+            val sem = batteryColors
+            AppHero(container = sem.healthyContainer, contentColor = sem.onHealthyContainer) {
+                Text(if (entry.live) "LIVE CHARGE" else "CHARGE SESSION", style = MaterialTheme.typography.labelMedium, color = sem.onHealthyContainer.copy(alpha = 0.72f))
+                Spacer(Modifier.height(4.dp))
+                Text("${s.startLevel}% → ${s.endLevel}%", style = MaterialTheme.typography.displaySmall, color = sem.onHealthyContainer)
+                Text("${Calc.fmtDateTime(s.start)} · ${Calc.fmtDurationCompact(s.durationMs)}${if (s.tag.isNotBlank()) " · ${s.tag}" else ""}", style = MaterialTheme.typography.bodySmall, color = sem.onHealthyContainer.copy(alpha = 0.8f))
+            }
+            if (s.samples.size >= 2) {
+                Spacer(Modifier.height(10.dp))
+                AppCard(padding = PaddingValues(16.dp)) { SessionDetailChart(session = s, live = entry.live) }
+            }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Open full details", onClick = { open("session:${s.start}") }, modifier = Modifier.fillMaxWidth())
+        }
+        is HistoryEntry.Drain -> {
+            val d = entry.record
+            val now = System.currentTimeMillis()
+            val endLvl = if (entry.live) (repo.snapshot.level ?: d.endLevel) else d.endLevel
+            AppHero(container = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
+                Text(if (entry.live) "LIVE DISCHARGE" else "DISCHARGE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                Text("${d.startLevel}% → $endLvl%", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
+                Text("${Calc.fmtDateTime(d.start)} · ${Calc.fmtDurationCompact(d.liveTotalMs(now))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("Screen on", Calc.fmtDurationCompact(repo.accurateScreenOnMs(d, now)), "${(d.startLevel - endLvl).coerceAtLeast(0)}% used", Modifier.weight(1f))
+                MetricCard("Deep sleep", Calc.fmtDurationCompact(d.deepSleepMs), if (d.usedMah > 0) "−${Calc.fmtInt(d.usedMah)} mAh" else "Standby", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Open full details", onClick = { open("discharge:${d.start}") }, modifier = Modifier.fillMaxWidth())
+        }
+        is HistoryEntry.Night -> {
+            val n = entry.record
+            AppHero {
+                Text("OVERNIGHT DRAIN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f))
+                Spacer(Modifier.height(4.dp))
+                Text("−${Calc.fmtNumber(n.rate)}%/h", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("${n.startLevel}% → ${n.endLevel}% · ${Calc.fmtDurationCompact(n.end - n.start)} · ${Calc.fmtNumber(n.deepSleepPct, 0)}% deep sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+            }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Open overnight view", onClick = { open("overnight") }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

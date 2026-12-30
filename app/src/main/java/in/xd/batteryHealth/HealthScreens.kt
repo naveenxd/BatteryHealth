@@ -3,11 +3,13 @@ package `in`.xd.batteryHealth
 import android.content.Context
 import android.os.PowerManager
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -56,7 +58,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,39 +92,7 @@ fun HealthScreen(
     val avgLifeHrs = remember(repo.sessions) { Calc.avgBatteryLifeHours(repo.sessions) }
     val fullChargeMs = remember(repo.sessions) { Calc.typicalFullChargeMs(repo.sessions) }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = Spacing.md)
-            .padding(bottom = Spacing.bottomBarClearance)
-            .navigationBarsPadding()
-    ) {
-        PageHeader(
-            title = "Battery Health",
-            kicker = when {
-                s.full -> "Full · ${s.level ?: 100}%"
-                s.charging -> "Charging · ${s.level ?: 0}%"
-                else -> "Live · ${s.level ?: 0}% ${s.statusLabel}"
-            },
-            liveDot = s.charging || prefs.monitor,
-            liveColor = if (s.charging) sem.charging else sem.healthy,
-            action = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TonalIconButton(
-                        Icons.Rounded.Share,
-                        "Share battery health",
-                        onClick = { open("share") },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
-                }
-            }
-        )
-
-        Spacer(Modifier.height(10.dp))
-
+    val heroSection: @Composable () -> Unit = {
         // Style 4 Liquid Meniscus Hero (calm flat Health % on battery; live dual-wave + bubbles when charging)
         val isChargingLive = s.charging && !s.full
         val heroBg = if (isChargingLive) sem.healthyContainer else MaterialTheme.colorScheme.primaryContainer
@@ -374,9 +350,11 @@ fun HealthScreen(
                 }
             }
         }
+    }
 
+    val insightsSection: @Composable (Boolean) -> Unit = { tabletMode ->
         // Bento Row: Battery Care + Temperature
-        Spacer(Modifier.height(12.dp))
+        if (!tabletMode) Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth().staggeredEnter(1),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -486,6 +464,83 @@ fun HealthScreen(
                     shape = shape,
                     onClick = { open("how") }
                 )
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val twoColumn = maxWidth >= 840.dp
+        if (twoColumn) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = Spacing.md)
+                    .padding(bottom = Spacing.md)
+                    .navigationBarsPadding()
+            ) {
+                PageHeader(
+                    title = "Battery Health",
+                    kicker = when {
+                        s.full -> "Full · ${s.level ?: 100}%"
+                        s.charging -> "Charging · ${s.level ?: 0}%"
+                        else -> "Live · ${s.level ?: 0}% ${s.statusLabel}"
+                    },
+                    liveDot = s.charging || prefs.monitor,
+                    liveColor = if (s.charging) sem.charging else sem.healthy,
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TonalIconButton(
+                                Icons.Rounded.Share,
+                                "Share battery health",
+                                onClick = { open("share") },
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                        }
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1.1f)) { heroSection() }
+                    Column(Modifier.weight(1f)) { insightsSection(true) }
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = Spacing.md)
+                    .padding(bottom = Spacing.bottomBarClearance)
+                    .navigationBarsPadding()
+            ) {
+                PageHeader(
+                    title = "Battery Health",
+                    kicker = when {
+                        s.full -> "Full · ${s.level ?: 100}%"
+                        s.charging -> "Charging · ${s.level ?: 0}%"
+                        else -> "Live · ${s.level ?: 0}% ${s.statusLabel}"
+                    },
+                    liveDot = s.charging || prefs.monitor,
+                    liveColor = if (s.charging) sem.charging else sem.healthy,
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TonalIconButton(
+                                Icons.Rounded.Share,
+                                "Share battery health",
+                                onClick = { open("share") },
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            TonalIconButton(Icons.Rounded.Settings, "Settings", onClick = { open("settings") })
+                        }
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                heroSection()
+                insightsSection(false)
             }
         }
     }
@@ -952,6 +1007,64 @@ fun WearScreen(repo: AppRepo, onBack: () -> Unit) {
                 0 -> GroupedActionTile("Reported cycles", shape, value = repo.snapshot.chip.cycles?.toString() ?: "—", showChevron = false)
                 1 -> GroupedActionTile("Full-charge readings", shape, value = repo.readings.size.toString(), showChevron = false)
                 else -> GroupedActionTile("Current health", shape, value = health?.let { "${it.roundToInt()}%" } ?: "—", showChevron = false)
+            }
+        }
+        if (projection != null) {
+            val sem = batteryColors
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val benchColor = MaterialTheme.colorScheme.outlineVariant
+            val dash = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
+            SectionLabel("24-month projection")
+            AppCard(padding = PaddingValues(16.dp)) {
+                Text(
+                    "Model-based estimate${projection.avgChargeTempC?.let { " · avg peak ${Calc.fmtTempShort(it, 0)}" } ?: ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val lo = 70f
+                    val hi = maxOf(102f, (health ?: 100.0).toFloat() + 2f)
+                    val y80 = h - (((80f - lo) / (hi - lo)).coerceIn(0f, 1f)) * h
+                    drawLine(benchColor, Offset(0f, y80), Offset(w, y80), strokeWidth = 1.2.dp.toPx(), pathEffect = dash)
+
+                    fun drawProj(pts: List<Pair<Float, Float>>, color: Color, dashed: Boolean) {
+                        if (pts.size < 2) return
+                        val path = Path()
+                        pts.forEachIndexed { idx, (m, pct) ->
+                            val x = (m / 24f).coerceIn(0f, 1f) * w
+                            val y = h - (((pct - lo) / (hi - lo)).coerceIn(0f, 1f)) * h
+                            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        drawPath(
+                            path, color = color,
+                            style = Stroke(
+                                width = 2.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = if (dashed) dash else null
+                            )
+                        )
+                    }
+                    drawProj(projection.coolerPoints, sem.healthy, dashed = true)
+                    drawProj(projection.currentPoints, primaryColor, dashed = false)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        projection.currentMonthsTo80?.let { "Current: ~${formatMonthsDuration(it)} to 80%" } ?: "Current: ~${Calc.fmtNumber(projection.currentLostPerMonth, 2)}%/mo",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = primaryColor
+                    )
+                    Text(
+                        if (projection.monthsGained >= 1.0) "Cooler (<37°C): +${formatMonthsDuration(projection.monthsGained)}"
+                        else "Cooler (<37°C): steady",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = sem.healthy
+                    )
+                }
             }
         }
         HelpCard("80% is a common replacement benchmark. Real-world ageing varies with heat and charge habits.")
