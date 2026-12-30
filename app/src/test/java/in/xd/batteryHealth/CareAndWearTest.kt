@@ -132,4 +132,59 @@ class CareAndWearTest {
         )
         assertFalse(Calc.wearEstimate(96.0, cycles = null, readings = flat).available)
     }
+
+    @Test
+    fun careInsightsPicksCleanestAndBiggestDrag() {
+        val score = CareScore(
+            score = 72,
+            label = "Good Habits",
+            sessionsCount = 5,
+            habits = listOf(
+                Habit("Charging To 100%", 25.0, 25.0, "ok"),
+                Habit("Heat While Charging", 8.0, 20.0, "hot"),
+                Habit("Starting At 10% Or Less", 12.0, 15.0, "some")
+            )
+        )
+        val insights = Calc.careInsights(score)
+        assertEquals("Charging To 100%", insights.cleanest?.name)
+        assertEquals("Heat While Charging", insights.biggestDrag?.name)
+    }
+
+    @Test
+    fun detectChargingThrottleRequiresSustainedPostPeakDrop() {
+        val throttled = listOf(
+            Sample(1_000L, 40, 20.0, 34.0, 2000),
+            Sample(2_000L, 50, 40.0, 38.0, 2500),
+            Sample(3_000L, 65, 22.0, 41.0, 3250),
+            Sample(4_000L, 70, 20.0, 41.0, 3500)
+        )
+        val tp = Calc.detectChargingThrottle(throttled)
+        assertNotNull(tp)
+        assertEquals(65, tp!!.level)
+        assertEquals(40.0, tp.fromW, 0.01)
+
+        val blipOnly = listOf(
+            Sample(1_000L, 40, 20.0, 34.0, 2000),
+            Sample(2_000L, 50, 40.0, 37.0, 2500),
+            Sample(3_000L, 55, 20.0, 37.0, 2750),
+            Sample(4_000L, 60, 36.0, 37.0, 3000)
+        )
+        assertEquals(null, Calc.detectChargingThrottle(blipOnly))
+    }
+
+    @Test
+    fun dualCellHintDetectsManualMismatchAndHalfPackCapacity() {
+        val highVolt = Snapshot(
+            level = 50, status = 2, plug = 1, voltageMv = 7800, tempC = 32.0,
+            counterMah = 2500, currentMa = 2000.0, rawCurrentUa = 2_000_000L,
+            technology = "Li-ion", healthFlag = 2, capacityMah = 5000,
+            chip = ChipInfo(), cells = 1, ts = 1000L, etaPhoneMs = null
+        )
+        assertNotNull(Calc.dualCellHint(highVolt, manualCells = 1))
+        assertEquals(null, Calc.dualCellHint(highVolt, manualCells = 0))
+
+        val halfPack = highVolt.copy(voltageMv = 3900, chip = ChipInfo(designMah = 2500))
+        assertNotNull(Calc.dualCellHint(halfPack, manualCells = 0))
+        assertEquals(null, Calc.dualCellHint(halfPack, manualCells = 2))
+    }
 }
