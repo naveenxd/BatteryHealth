@@ -556,7 +556,7 @@ fun OrganicHealthGauge(
                 RollingDigits(
                     text = displayText,
                     style = MaterialTheme.typography.displayMedium.copy(
-                        fontFamily = GoogleSansDisplay,
+                        fontFamily = displayFontFamily,
                         fontSize = if (displayText.length >= 3) 38.sp else 46.sp,
                         lineHeight = 46.sp
                     ),

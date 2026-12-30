@@ -181,7 +181,7 @@ fun HealthScreen(
                             RollingDigits(
                                 text = h.healthPct.roundToInt().toString(),
                                 style = MaterialTheme.typography.displayLarge.copy(
-                                    fontFamily = GoogleSansDisplay,
+                                    fontFamily = displayFontFamily,
                                     fontSize = 58.sp,
                                     lineHeight = 58.sp,
                                     letterSpacing = (-2.2).sp
@@ -191,7 +191,7 @@ fun HealthScreen(
                             )
                             Text(
                                 "%",
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = GoogleSansDisplay),
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = displayFontFamily),
                                 color = heroInk.copy(alpha = 0.78f),
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(bottom = 7.dp, start = 2.dp)
@@ -226,7 +226,7 @@ fun HealthScreen(
                         Text(
                             if (h.tooLow) "Charge\nto 100%" else "Not measured\nyet",
                             style = MaterialTheme.typography.headlineLarge.copy(
-                                fontFamily = GoogleSansDisplay,
+                                fontFamily = displayFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = 34.sp
                             ),
@@ -466,23 +466,24 @@ fun HowMeasuredScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit)
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
                     if (h.healthPct != null) {
-                        val badge = when {
-                            h.healthPct >= 90 -> "Like New"
-                            h.healthPct >= 80 -> "Healthy"
-                            else -> "Degraded"
+                        val badge = Calc.healthBadge(h)
+                        val badgeIcon = when (badge) {
+                            "Preliminary", "Mixed" -> Icons.Rounded.Info
+                            "Degraded" -> Icons.Rounded.WarningAmber
+                            else -> Icons.Rounded.CheckCircle
                         }
                         Pill(
                             text = badge,
                             container = heroInk.copy(alpha = 0.14f),
                             content = heroInk,
-                            icon = if (h.healthPct >= 80) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber
+                            icon = badgeIcon
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.Bottom) {
                             RollingDigits(
                                 text = h.healthPct.roundToInt().toString(),
                                 style = MaterialTheme.typography.displayLarge.copy(
-                                    fontFamily = GoogleSansDisplay,
+                                    fontFamily = displayFontFamily,
                                     fontSize = 54.sp,
                                     lineHeight = 54.sp,
                                     letterSpacing = (-2.0).sp
@@ -492,7 +493,7 @@ fun HowMeasuredScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit)
                             )
                             Text(
                                 "%",
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = GoogleSansDisplay),
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = displayFontFamily),
                                 color = heroInk.copy(alpha = 0.78f),
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
@@ -529,7 +530,7 @@ fun HowMeasuredScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit)
                         Text(
                             "Not measured",
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFamily = GoogleSansDisplay,
+                                fontFamily = displayFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = heroInk
@@ -857,7 +858,7 @@ fun TemperatureScreen(repo: AppRepo, onBack: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             RollingText(
                 s.tempC?.let { Calc.fmtTempShort(it) } ?: "—",
-                style = MaterialTheme.typography.displayLarge.copy(fontFamily = GoogleSansDisplay),
+                style = MaterialTheme.typography.displayLarge.copy(fontFamily = displayFontFamily),
                 color = if (hot) sem.onCriticalContainer else sem.onCautionContainer,
                 fontWeight = FontWeight.Bold
             )
@@ -876,7 +877,7 @@ fun TemperatureScreen(repo: AppRepo, onBack: () -> Unit) {
                 val pct = (headroom * 100).roundToInt()
                 val anim by animateFloatAsState(headroom.coerceIn(0f, 1f), ExpressiveMotion.spatialDefault(), label = "headroom")
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$pct%", style = MaterialTheme.typography.headlineLarge.copy(fontFamily = GoogleSansDisplay), color = if (pct >= 90) sem.critical else MaterialTheme.colorScheme.onSurface)
+                    Text("$pct%", style = MaterialTheme.typography.headlineLarge.copy(fontFamily = displayFontFamily), color = if (pct >= 90) sem.critical else MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.width(8.dp))
                     Text("before throttling", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                 }
@@ -928,7 +929,7 @@ fun OvernightScreen(repo: AppRepo, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     RollingDigits(
                         "−${Calc.fmtNumber(latest.rate)}",
-                        style = MaterialTheme.typography.displayMedium.copy(fontFamily = GoogleSansDisplay),
+                        style = MaterialTheme.typography.displayMedium.copy(fontFamily = displayFontFamily),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )
@@ -1123,7 +1124,7 @@ fun ShareHealthScreen(repo: AppRepo, onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         h.capacityInt?.let { "${Calc.fmtInt(it)} mAh" } ?: "—",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(

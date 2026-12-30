@@ -173,6 +173,7 @@ fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
     val dynamicColor = remember(themeVer) { repo.prefs.dynamicColor }
     val amoledDark = remember(themeVer) { repo.prefs.amoledDark }
     val accentPreset = remember(themeVer) { repo.prefs.accentPreset }
+    val useSystemFont = remember(themeVer) { repo.prefs.useSystemFont }
     val setupDone = remember(repo.prefsVersion, repo.uiVersion) { repo.prefs.setupDone }
     val healthScroll = rememberScrollState()
     val chargeScroll = rememberScrollState()
@@ -214,7 +215,8 @@ fun AppRoot(pendingRoute: String? = null, onConsumeRoute: () -> Unit = {}) {
         themeMode = themeMode,
         dynamicColor = dynamicColor,
         amoledDark = amoledDark,
-        accentPreset = accentPreset
+        accentPreset = accentPreset,
+        useSystemFont = useSystemFont
     ) {
         var routeStackStr by rememberSaveable { mutableStateOf("") }
         var tabHistoryStr by rememberSaveable { mutableStateOf("") }

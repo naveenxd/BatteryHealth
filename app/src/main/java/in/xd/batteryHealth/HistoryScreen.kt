@@ -518,7 +518,7 @@ private fun WeeklyPillTile(
         Spacer(Modifier.height(8.dp))
         Text(
             value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = GoogleSansDisplay).tabular(),
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = displayFontFamily).tabular(),
             fontWeight = FontWeight.Bold,
             color = valueColor,
             maxLines = 1

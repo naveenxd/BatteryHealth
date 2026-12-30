@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,6 +26,7 @@ internal data class SettingsSearchEntry(
 
 internal fun settingsSearchCatalog(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("Theme & appearance", "System, Light, Dark, Dynamic color, AMOLED, accent", "theme dark light amoled black wallpaper dynamic color accent bottom bar labels", "settings_appearance_top"),
+    SettingsSearchEntry("System font", "Switch between rounded Google Sans Flex and device font", "font typography typeface system default curve rounded sans", "settings_appearance_top"),
     SettingsSearchEntry("Temperature unit (°C / °F)", "Switch between Celsius and Fahrenheit across screens", "fahrenheit celsius temp unit degrees", "settings_appearance_top"),
     SettingsSearchEntry("Hardware & chip info", "Fuel gauge, voltage, current & specs", "hardware chip gauge voltage current specs model", "info"),
     SettingsSearchEntry("Calibration & inputs", "Capacity, Settings % & charge limit hint", "calibration design capacity mah settings pct charge limit cells dual single", "settings_calibration"),
@@ -47,7 +49,11 @@ internal fun filterSettingsEntries(query: String, catalog: List<SettingsSearchEn
 }
 
 internal fun settingsSearchIcon(entry: SettingsSearchEntry): ImageVector = when (entry.route) {
-    "settings_appearance_top" -> if (entry.title.startsWith("Temperature")) Icons.Rounded.Thermostat else Icons.Rounded.Widgets
+    "settings_appearance_top" -> when {
+        entry.title.startsWith("Temperature") -> Icons.Rounded.Thermostat
+        entry.title.startsWith("System font") -> Icons.Rounded.TextFields
+        else -> Icons.Rounded.Widgets
+    }
     "info" -> Icons.Rounded.Memory
     "settings_calibration" -> Icons.Rounded.BatteryStd
     "settings_monitoring" -> Icons.Rounded.Notifications

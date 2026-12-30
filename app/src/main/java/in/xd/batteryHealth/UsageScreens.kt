@@ -595,7 +595,7 @@ private fun LiveChargingHero(repo: AppRepo, onClick: (() -> Unit)? = null) {
                         pluggedIdle -> s.statusLabel
                         else -> "On battery"
                     },
-                    style = if (isActiveGreen) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge.copy(fontFamily = GoogleSansDisplay),
+                    style = if (isActiveGreen) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge.copy(fontFamily = displayFontFamily),
                     color = ink,
                     fontWeight = FontWeight.Bold
                 )
@@ -615,7 +615,7 @@ private fun LiveChargingHero(repo: AppRepo, onClick: (() -> Unit)? = null) {
             Column(horizontalAlignment = Alignment.End) {
                 RollingText(
                     "${s.level ?: "—"}%",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = GoogleSansDisplay),
+                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = displayFontFamily),
                     color = ink,
                     fontWeight = FontWeight.Bold
                 )
@@ -716,7 +716,7 @@ private fun LiveDischargingHero(
                     modifier = Modifier.weight(1f)
                 )
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${((screenOn / totalParts) * 100).roundToInt()}%", style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay), color = ink, fontWeight = FontWeight.Bold)
+                    Text("${((screenOn / totalParts) * 100).roundToInt()}%", style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily), color = ink, fontWeight = FontWeight.Bold)
                     Text("of ${Calc.fmtDurationCompact(totalMs)}", style = MaterialTheme.typography.labelSmall, color = subInk)
                 }
             }
@@ -813,14 +813,14 @@ internal fun DischargeSessionCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(
                 "${record.startLevel}% to $endLvl%",
-                style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay).tabular(),
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily).tabular(),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 "−$drop%",
-                style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay).tabular(),
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily).tabular(),
                 fontWeight = FontWeight.Bold,
                 color = sem.discharging
             )

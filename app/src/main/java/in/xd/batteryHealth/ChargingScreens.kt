@@ -116,14 +116,14 @@ fun ExpandableChargeSessionCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(
                     "${session.startLevel}% to ${session.endLevel}%",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay).tabular(),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily).tabular(),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     "+$gained%",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay).tabular(),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily).tabular(),
                     fontWeight = FontWeight.Bold,
                     color = sem.charging
                 )

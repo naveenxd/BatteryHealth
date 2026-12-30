@@ -106,7 +106,7 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                     RollingDigits(
                         text = s.level?.toString() ?: "—",
                         style = MaterialTheme.typography.displayLarge.copy(
-                            fontFamily = GoogleSansDisplay,
+                            fontFamily = displayFontFamily,
                             fontSize = 56.sp,
                             lineHeight = 56.sp,
                             letterSpacing = (-2.0).sp
@@ -117,7 +117,7 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                     if (s.level != null) {
                         Text(
                             "%",
-                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily),
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                             modifier = Modifier.padding(bottom = 7.dp, start = 2.dp)
                         )
@@ -126,7 +126,7 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         s.powerW?.let { "${Calc.fmtNumber(it)} W" } ?: "—",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay).tabular(),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily).tabular(),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )

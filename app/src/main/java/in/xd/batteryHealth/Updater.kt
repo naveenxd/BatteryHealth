@@ -814,7 +814,7 @@ fun UpdateBottomSheet(repo: AppRepo, onOpenChangelog: (() -> Unit)? = null) {
                             Text(
                                 info.tag,
                                 style = MaterialTheme.typography.displaySmall.copy(
-                                    fontFamily = GoogleSansDisplay,
+                                    fontFamily = displayFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 36.sp,
                                     lineHeight = 40.sp

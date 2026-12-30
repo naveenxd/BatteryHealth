@@ -661,7 +661,7 @@ fun MetricCard(
         Row(verticalAlignment = Alignment.Bottom) {
             RollingText(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )

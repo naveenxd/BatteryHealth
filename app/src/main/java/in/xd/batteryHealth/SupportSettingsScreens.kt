@@ -163,7 +163,7 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Battery Health",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
@@ -286,7 +286,7 @@ fun AboutScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Naveen.xD",
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(

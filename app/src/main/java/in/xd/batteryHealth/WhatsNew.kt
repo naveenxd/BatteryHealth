@@ -595,7 +595,7 @@ private fun VersionChangelogCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         entry.version.removePrefix("v").removePrefix("V"),
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -793,7 +793,7 @@ fun WhatsNewSheet(
                         Text(
                             "What's new in v$displayVer",
                             style = MaterialTheme.typography.headlineSmall.copy(
-                                fontFamily = GoogleSansDisplay,
+                                fontFamily = displayFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = sem.onHealthyContainer,

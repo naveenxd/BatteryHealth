@@ -187,7 +187,7 @@ fun ExpressiveShapeBadge(
         } else if (labelText != null) {
             Text(
                 labelText,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = GoogleSansDisplay, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily, fontWeight = FontWeight.Bold),
                 color = curFg
             )
         }
@@ -481,7 +481,7 @@ private fun WelcomePanel(repo: AppRepo) {
         Text(
             "Know your\nbattery for real.",
             style = MaterialTheme.typography.displayMedium.copy(
-                fontFamily = GoogleSansDisplay,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.Bold,
                 lineHeight = 46.sp
             ),
@@ -524,7 +524,7 @@ private fun WelcomePanel(repo: AppRepo) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         s.level?.let { "$it%" } ?: "—",
-                        style = MaterialTheme.typography.displayMedium.copy(fontFamily = GoogleSansDisplay, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.displayMedium.copy(fontFamily = displayFontFamily, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Spacer(Modifier.width(12.dp))

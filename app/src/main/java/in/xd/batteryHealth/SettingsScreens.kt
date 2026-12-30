@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
@@ -183,7 +184,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (prefs.monitor) "Monitor active" else "Monitor paused",
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansDisplay),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = displayFontFamily),
                         fontWeight = FontWeight.Bold,
                         color = ink
                     )
@@ -235,7 +236,7 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().staggeredEnter(1), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val dynamicSupported = Build.VERSION.SDK_INT >= 31
             val showAccentPicker = !prefs.dynamicColor || !dynamicSupported
-            val itemCount = 4 + if (showAccentPicker) 1 else 0
+            val itemCount = 5 + if (showAccentPicker) 1 else 0
             var idx = 0
             if (dynamicSupported) {
                 GroupedToggleTile(
@@ -270,6 +271,17 @@ fun SettingsScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                     repo.notifyTheme()
                 },
                 icon = Icons.Rounded.Bedtime
+            )
+            GroupedToggleTile(
+                title = "Use system font",
+                subtitle = if (prefs.useSystemFont) "Using your device's default font" else "Using rounded Google Sans Flex",
+                shape = groupedItemShape(idx++, itemCount),
+                checked = prefs.useSystemFont,
+                onCheckedChange = {
+                    prefs.useSystemFont = it
+                    repo.notifyTheme()
+                },
+                icon = Icons.Rounded.TextFields
             )
             GroupedToggleTile(
                 title = "Bottom bar labels",

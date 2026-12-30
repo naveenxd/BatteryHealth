@@ -41,6 +41,9 @@ class Prefs(context: Context) {
     var showNavLabels: Boolean
         get() = sp.getBoolean("show_nav_labels", true)
         set(v) = sp.edit().putBoolean("show_nav_labels", v).apply()
+    var useSystemFont: Boolean
+        get() = sp.getBoolean("use_system_font", false)
+        set(v) = sp.edit().putBoolean("use_system_font", v).apply()
     var useFahrenheit: Boolean
         get() = sp.getBoolean("use_fahrenheit", false)
         set(v) = sp.edit().putBoolean("use_fahrenheit", v).apply()
