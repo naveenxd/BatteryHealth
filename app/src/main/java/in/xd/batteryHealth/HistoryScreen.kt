@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -168,10 +169,11 @@ fun HistoryScreen(
         val twoPane = maxWidth >= 840.dp
         val activeEntry = remember(allEntries, selectedPreviewKey) {
             when {
-                selectedPreviewKey != null -> allEntries.firstOrNull { entryKey(it) == selectedPreviewKey }
+                selectedPreviewKey != null -> allEntries.firstOrNull { entryKey(it) == selectedPreviewKey } ?: allEntries.firstOrNull()
                 else -> allEntries.firstOrNull()
             }
         }
+        val activeKey = activeEntry?.let(::entryKey)
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
             Column(
                 listMod
@@ -245,6 +247,7 @@ fun HistoryScreen(
                                         when (entry) {
                                             is HistoryEntry.Charge -> {
                                                 val isOpen = expandedChargeKey == entry.session.start
+                                                val key = entryKey(entry)
                                                 ExpandableChargeSessionCard(
                                                     session = entry.session,
                                                     live = entry.live,
@@ -252,17 +255,20 @@ fun HistoryScreen(
                                                     count = dayList.size,
                                                     expanded = if (twoPane) false else isOpen,
                                                     onToggle = {
-                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        if (twoPane) selectedPreviewKey = key
                                                         else expandedChargeKey = if (isOpen) null else entry.session.start
                                                     },
                                                     onOpenDetail = {
-                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        if (twoPane) selectedPreviewKey = key
                                                         else open("session:${entry.session.start}")
                                                     },
-                                                    ratedMah = s.capacityMah
+                                                    ratedMah = s.capacityMah,
+                                                    selected = twoPane && activeKey == key,
+                                                    showChevron = !twoPane
                                                 )
                                             }
                                             is HistoryEntry.Drain -> {
+                                                val key = entryKey(entry)
                                                 DischargeSessionCard(
                                                     record = entry.record,
                                                     live = entry.live,
@@ -271,19 +277,22 @@ fun HistoryScreen(
                                                     index = idx,
                                                     count = dayList.size,
                                                     onClick = {
-                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        if (twoPane) selectedPreviewKey = key
                                                         else open("discharge:${entry.record.start}")
-                                                    }
+                                                    },
+                                                    selected = twoPane && activeKey == key
                                                 )
                                             }
                                             is HistoryEntry.Night -> {
+                                                val key = entryKey(entry)
                                                 NightHistoryTile(
                                                     night = entry.record,
                                                     shape = groupedItemShape(idx, dayList.size),
                                                     onClick = {
-                                                        if (twoPane) selectedPreviewKey = entryKey(entry)
+                                                        if (twoPane) selectedPreviewKey = key
                                                         else open("overnight")
-                                                    }
+                                                    },
+                                                    selected = twoPane && activeKey == key
                                                 )
                                             }
                                         }
@@ -368,15 +377,24 @@ fun HistoryScreen(
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     dayList.forEachIndexed { idx, (ses, live) ->
                                         val isOpen = expandedChargeKey == ses.start
+                                        val key = "c:${ses.start}"
                                         ExpandableChargeSessionCard(
                                             session = ses,
                                             live = live,
                                             index = idx,
                                             count = dayList.size,
-                                            expanded = isOpen,
-                                            onToggle = { expandedChargeKey = if (isOpen) null else ses.start },
-                                            onOpenDetail = { open("session:${ses.start}") },
-                                            ratedMah = s.capacityMah
+                                            expanded = if (twoPane) false else isOpen,
+                                            onToggle = {
+                                                if (twoPane) selectedPreviewKey = key
+                                                else expandedChargeKey = if (isOpen) null else ses.start
+                                            },
+                                            onOpenDetail = {
+                                                if (twoPane) selectedPreviewKey = key
+                                                else open("session:${ses.start}")
+                                            },
+                                            ratedMah = s.capacityMah,
+                                            selected = twoPane && activeKey == key,
+                                            showChevron = !twoPane
                                         )
                                     }
                                 }
@@ -404,6 +422,7 @@ fun HistoryScreen(
                                 SectionLabel(dayLabel)
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     dayList.forEachIndexed { idx, (rec, live) ->
+                                        val key = "d:${rec.start}"
                                         DischargeSessionCard(
                                             record = rec,
                                             live = live,
@@ -411,7 +430,11 @@ fun HistoryScreen(
                                             repo = repo,
                                             index = idx,
                                             count = dayList.size,
-                                            onClick = { open("discharge:${rec.start}") }
+                                            onClick = {
+                                                if (twoPane) selectedPreviewKey = key
+                                                else open("discharge:${rec.start}")
+                                            },
+                                            selected = twoPane && activeKey == key
                                         )
                                     }
                                 }
@@ -485,10 +508,15 @@ fun HistoryScreen(
                             }
                             SectionLabel("Saved nights")
                             GroupedContainer(nights.size) { i, shape ->
+                                val key = "n:${nights[i].start}"
                                 NightHistoryTile(
                                     night = nights[i],
                                     shape = shape,
-                                    onClick = { open("overnight") }
+                                    onClick = {
+                                        if (twoPane) selectedPreviewKey = key
+                                        else open("overnight")
+                                    },
+                                    selected = twoPane && activeKey == key
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
@@ -560,35 +588,127 @@ private fun HistoryPreviewPane(entry: HistoryEntry?, repo: AppRepo, open: (Strin
             if (s.samples.size >= 2) {
                 Spacer(Modifier.height(10.dp))
                 AppCard(padding = PaddingValues(16.dp)) { SessionDetailChart(session = s, live = entry.live) }
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricCard("Peak power", if (s.peakW > 0.05) "${Calc.fmtNumber(s.peakW)} W" else "—", "Live reading", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Bolt, accentColor = sem.charging)
+                    MetricCard("Added", if (s.addedMah > 0) "+${Calc.fmtInt(s.addedMah)} mAh" else "Collecting…", if (s.maxTemp > 0) Calc.fmtTempShort(s.maxTemp, 1) else "Starting up", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Timer)
+                }
             }
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Open full details", onClick = { open("session:${s.start}") }, modifier = Modifier.fillMaxWidth())
         }
         is HistoryEntry.Drain -> {
             val d = entry.record
+            val sem = batteryColors
             val now = System.currentTimeMillis()
             val endLvl = if (entry.live) (repo.snapshot.level ?: d.endLevel) else d.endLevel
+            val totalMs = d.liveTotalMs(now)
+            val screenOnMs = repo.accurateScreenOnMs(d, now).coerceAtMost(totalMs)
+            val screenOffMs = (totalMs - screenOnMs).coerceAtLeast(0L)
+            val deepMs = d.deepSleepMs.coerceAtMost(screenOffMs)
+            val awakeOffMs = (screenOffMs - deepMs).coerceAtLeast(0L)
+            val drop = (d.startLevel - endLvl).coerceAtLeast(0)
+            val ratePct = if (totalMs > 60_000L && drop > 0) drop / (totalMs / 3_600_000.0) else null
+            val rateMah = if (totalMs > 60_000L && d.usedMah > 0) (d.usedMah / (totalMs / 3_600_000.0)).roundToInt() else null
+            val sotShare = if (totalMs > 0L) (screenOnMs * 100.0 / totalMs).roundToInt() else 0
+            val deepShare = if (totalMs > 0L) (deepMs * 100.0 / totalMs).roundToInt() else 0
+            val topApps = (d.screenApps.ifEmpty { d.apps }).sortedByDescending { it.mah }.take(4)
+
             AppHero(container = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
                 Text(if (entry.live) "LIVE DISCHARGE" else "DISCHARGE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
-                Text("${d.startLevel}% → $endLvl%", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
-                Text("${Calc.fmtDateTime(d.start)} · ${Calc.fmtDurationCompact(d.liveTotalMs(now))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${d.startLevel}% → $endLvl%", style = MaterialTheme.typography.displaySmall.tabular(), color = MaterialTheme.colorScheme.onSurface)
+                Text("${Calc.fmtDateTime(d.start)} · ${Calc.fmtDurationCompact(totalMs)}${if (d.usedMah > 0) " · −${Calc.fmtInt(d.usedMah)} mAh" else ""}", style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard("Screen on", Calc.fmtDurationCompact(repo.accurateScreenOnMs(d, now)), "${(d.startLevel - endLvl).coerceAtLeast(0)}% used", Modifier.weight(1f))
-                MetricCard("Deep sleep", Calc.fmtDurationCompact(d.deepSleepMs), if (d.usedMah > 0) "−${Calc.fmtInt(d.usedMah)} mAh" else "Standby", Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("Screen on", Calc.fmtDurationCompact(screenOnMs), "$sotShare% of session", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Timer, accentColor = sem.discharging)
+                MetricCard("Screen off", Calc.fmtDurationCompact(screenOffMs), "Awake ${Calc.fmtDurationCompact(awakeOffMs)}", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Schedule)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("Deep sleep", Calc.fmtDurationCompact(deepMs), "$deepShare% of session", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Bedtime, accentColor = MaterialTheme.colorScheme.primary)
+                MetricCard(
+                    "Drain rate",
+                    ratePct?.let { "${Calc.fmtNumber(it)}%/h" } ?: "—",
+                    rateMah?.let { "−${Calc.fmtInt(it)} mAh/h" } ?: "$drop% used",
+                    Modifier.weight(1f).fillMaxHeight(),
+                    iconVec = Icons.Rounded.Bolt,
+                    accentColor = sem.caution
+                )
+            }
+            if (totalMs > 0L) {
+                val deepColor = MaterialTheme.colorScheme.tertiary
+                Spacer(Modifier.height(10.dp))
+                AppCard(color = MaterialTheme.colorScheme.surfaceContainerLow, padding = PaddingValues(16.dp)) {
+                    Text("Time breakdown", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().height(12.dp).clip(PillShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                        if (screenOnMs > 0L) Box(Modifier.weight(screenOnMs.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(sem.discharging))
+                        if (awakeOffMs > 0L) Box(Modifier.weight(awakeOffMs.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(sem.caution))
+                        if (deepMs > 0L) Box(Modifier.weight(deepMs.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(deepColor))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        PreviewDotLegend(sem.discharging, "Screen ${sotShare}%")
+                        PreviewDotLegend(sem.caution, "Awake ${((awakeOffMs * 100.0) / totalMs).roundToInt()}%")
+                        PreviewDotLegend(deepColor, "Deep ${deepShare}%")
+                    }
+                }
+            }
+            if (topApps.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                val maxMah = topApps.maxOf { it.mah }.coerceAtLeast(1.0)
+                AppCard(color = MaterialTheme.colorScheme.surfaceContainerLow, padding = PaddingValues(16.dp)) {
+                    Text("Top draining apps", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        topApps.forEach { app ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(app.label.ifBlank { app.pkg }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    val right = buildList {
+                                        if (app.mah > 0.5) add("${Calc.fmtInt(app.mah.roundToInt())} mAh")
+                                        if (app.screenMs >= 60_000L) add(Calc.fmtDurationCompact(app.screenMs))
+                                    }.joinToString(" · ")
+                                    Text(right, style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Box(Modifier.fillMaxWidth().height(5.dp).clip(PillShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                                    Box(Modifier.fillMaxWidth((app.mah / maxMah).toFloat().coerceIn(0.06f, 1f)).fillMaxHeight().clip(PillShape).background(sem.discharging))
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Open full details", onClick = { open("discharge:${d.start}") }, modifier = Modifier.fillMaxWidth())
         }
         is HistoryEntry.Night -> {
             val n = entry.record
+            val sem = batteryColors
+            val rateColor = when {
+                n.rate <= 0.8 -> sem.healthy
+                n.rate <= 1.5 -> sem.caution
+                else -> sem.critical
+            }
             AppHero {
                 Text("OVERNIGHT DRAIN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f))
                 Spacer(Modifier.height(4.dp))
-                Text("−${Calc.fmtNumber(n.rate)}%/h", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("${n.startLevel}% → ${n.endLevel}% · ${Calc.fmtDurationCompact(n.end - n.start)} · ${Calc.fmtNumber(n.deepSleepPct, 0)}% deep sleep", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                Text("−${Calc.fmtNumber(n.rate)}%/h", style = MaterialTheme.typography.displaySmall.tabular(), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("${n.startLevel}% → ${n.endLevel}% · ${Calc.fmtDateTime(n.start)}", style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("Duration", Calc.fmtDurationCompact(n.end - n.start), "${(n.startLevel - n.endLevel).coerceAtLeast(0)}% drop", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Timer)
+                MetricCard("Deep sleep", "${Calc.fmtNumber(n.deepSleepPct, 0)}%", "Doze efficiency", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Bedtime, accentColor = rateColor)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("Used", if (n.usedMah > 0) "−${Calc.fmtInt(n.usedMah)} mAh" else "—", "Estimated draw", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Bolt, accentColor = sem.discharging)
+                MetricCard("Wake checks", n.wakeChecks.toString(), "Night interrupts", Modifier.weight(1f).fillMaxHeight(), iconVec = Icons.Rounded.Schedule)
             }
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Open overnight view", onClick = { open("overnight") }, modifier = Modifier.fillMaxWidth())
@@ -806,10 +926,19 @@ private fun EmptyHistoryCard(title: String, body: String) {
 }
 
 @Composable
+private fun PreviewDotLegend(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun NightHistoryTile(
     night: NightRecord,
     shape: androidx.compose.ui.graphics.Shape,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    selected: Boolean = false
 ) {
     val sem = batteryColors
     val rateColor = when {
@@ -817,13 +946,22 @@ private fun NightHistoryTile(
         night.rate <= 1.5 -> sem.caution
         else -> sem.critical
     }
-    GroupedActionTile(
-        title = "Overnight · ${night.startLevel}% → ${night.endLevel}%",
-        subtitle = "${Calc.fmtDurationCompact(night.end - night.start)} · ${night.deepSleepPct.roundToInt()}% deep sleep",
-        value = "−${Calc.fmtNumber(night.rate)}%/h",
-        valueColor = rateColor,
-        icon = Icons.Rounded.Bedtime,
-        shape = shape,
-        onClick = onClick
-    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), shape)
+                else Modifier
+            )
+    ) {
+        GroupedActionTile(
+            title = "Overnight · ${night.startLevel}% → ${night.endLevel}%",
+            subtitle = "${Calc.fmtDurationCompact(night.end - night.start)} · ${night.deepSleepPct.roundToInt()}% deep sleep",
+            value = "−${Calc.fmtNumber(night.rate)}%/h",
+            valueColor = rateColor,
+            icon = Icons.Rounded.Bedtime,
+            shape = shape,
+            onClick = onClick
+        )
+    }
 }

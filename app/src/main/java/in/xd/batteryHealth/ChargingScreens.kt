@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +73,9 @@ fun ExpandableChargeSessionCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onOpenDetail: (() -> Unit)? = null,
-    ratedMah: Int? = null
+    ratedMah: Int? = null,
+    selected: Boolean = false,
+    showChevron: Boolean = true
 ) {
     val sem = batteryColors
     val haptic = LocalHapticFeedback.current
@@ -92,7 +95,17 @@ fun ExpandableChargeSessionCard(
                 .fillMaxWidth()
                 .expressivePressScale(interaction, 0.985f)
                 .clip(headShape)
-                .background(if (expanded && drawable) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(
+                    when {
+                        selected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                        expanded && drawable -> MaterialTheme.colorScheme.surfaceContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerLow
+                    }
+                )
+                .then(
+                    if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), headShape)
+                    else Modifier
+                )
                 .clickable(interactionSource = interaction, indication = ripple()) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (drawable) onToggle() else onOpenDetail?.invoke()
@@ -153,7 +166,7 @@ fun ExpandableChargeSessionCard(
                         fontWeight = FontWeight.Medium
                     )
                 }
-                if (drawable) {
+                if (drawable && showChevron) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         Icons.Rounded.ExpandMore,
