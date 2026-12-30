@@ -737,13 +737,13 @@ fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
                         .fillMaxWidth()
                         .clip(shape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                        .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             "${Calc.fmtInt(r.mah)} mAh",
-                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            style = MaterialTheme.typography.titleMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(

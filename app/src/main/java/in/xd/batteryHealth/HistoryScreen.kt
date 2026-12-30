@@ -13,9 +13,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -480,10 +482,10 @@ private fun WeeklySummaryStrip(weekly: WeeklyComparison) {
         else -> sem.critical
     }
     val sotDelta = weekly.sotDeltaMs?.takeIf { abs(it) >= 60_000L }?.let {
-        "${if (it > 0) "+" else "−"}${Calc.fmtDurationCompact(abs(it))} vs last"
+        "${if (it > 0) "↑" else "↓"} ${Calc.fmtDurationCompact(abs(it))}"
     }
     val nightDelta = weekly.nightDeltaRate?.takeIf { abs(it) >= 0.05 }?.let {
-        "${if (it > 0) "+" else "−"}${Calc.fmtNumber(abs(it))}% vs last"
+        "${if (it > 0) "↑" else "↓"} ${Calc.fmtNumber(abs(it))}%"
     }
     val nightDeltaColor = when {
         weekly.nightDeltaRate == null || abs(weekly.nightDeltaRate) < 0.05 -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -491,15 +493,20 @@ private fun WeeklySummaryStrip(weekly: WeeklyComparison) {
         else -> sem.caution
     }
     val chargeDelta = weekly.chargeDeltaCount?.let {
-        if (it == 0) "Same as last" else "${if (it > 0) "+" else "−"}${abs(it)} vs last"
+        when {
+            it == 0 -> "Same"
+            it > 0 -> "↑ $it"
+            else -> "↓ ${abs(it)}"
+        }
     }
-    SectionLabel("This week")
+    val hasAnyDelta = sotDelta != null || nightDelta != null || chargeDelta != null
+    SectionLabel(if (hasAnyDelta) "This week · vs last" else "This week")
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         WeeklyPillTile(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 8.dp, bottomEnd = 8.dp),
             icon = Icons.Rounded.Timer,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -511,7 +518,7 @@ private fun WeeklySummaryStrip(weekly: WeeklyComparison) {
             deltaColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
         WeeklyPillTile(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             shape = RoundedCornerShape(8.dp),
             icon = Icons.Rounded.Bedtime,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -523,7 +530,7 @@ private fun WeeklySummaryStrip(weekly: WeeklyComparison) {
             deltaColor = nightDeltaColor
         )
         WeeklyPillTile(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 20.dp, bottomEnd = 20.dp),
             icon = Icons.Rounded.Bolt,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
