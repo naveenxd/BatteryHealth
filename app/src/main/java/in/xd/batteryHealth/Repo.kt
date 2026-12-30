@@ -1294,6 +1294,16 @@ class AppRepo private constructor(context: Context) {
     }
 
     @Synchronized
+    fun deleteNight(startKey: Long): Boolean {
+        val next = nights.filterNot { it.start == startKey }
+        if (next.size == nights.size) return false
+        saveNights(next)
+        diag("overnight record deleted start=$startKey")
+        recompute()
+        return true
+    }
+
+    @Synchronized
     fun clearSessionsOnly() {
         sessions = emptyList()
         activeSession = null

@@ -1033,6 +1033,7 @@ fun OvernightScreen(repo: AppRepo, onBack: () -> Unit) {
     val now = System.currentTimeMillis()
     val s = repo.snapshot
     val drainRunning = prefs.drainStart > 0
+    var pendingDeleteNight by remember { mutableStateOf<NightRecord?>(null) }
 
     SubScreen(title = "Overnight Drain", subtitle = "Standby loss & deep sleep", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
@@ -1172,14 +1173,41 @@ fun OvernightScreen(repo: AppRepo, onBack: () -> Unit) {
                     n.rate <= 1.5 -> sem.caution
                     else -> sem.critical
                 }
-                GroupedActionTile(
-                    title = Calc.fmtDateTime(n.start),
-                    subtitle = "${n.startLevel}% → ${n.endLevel}% · ${Calc.fmtDurationCompact(n.end - n.start)} · ${Calc.fmtNumber(n.deepSleepPct, 0)}% deep",
-                    value = "−${Calc.fmtNumber(n.rate)}%/h",
-                    valueColor = rateColor,
-                    shape = shape,
-                    showChevron = false
-                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            Calc.fmtDateTime(n.start),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "${n.startLevel}% → ${n.endLevel}% · ${Calc.fmtDurationCompact(n.end - n.start)} · ${Calc.fmtNumber(n.deepSleepPct, 0)}% deep",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "−${Calc.fmtNumber(n.rate)}%/h",
+                        style = MaterialTheme.typography.labelLarge.tabular(),
+                        color = rateColor,
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
+                    IconButton(onClick = { pendingDeleteNight = n }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete overnight record",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -1201,6 +1229,23 @@ fun OvernightScreen(repo: AppRepo, onBack: () -> Unit) {
             }
         }
         HelpCard("Healthy standby drain is typically under 0.8%/h on Wi-Fi. Quick checks under 2 minutes won't split your night.")
+    }
+    if (pendingDeleteNight != null) {
+        val target = pendingDeleteNight!!
+        AlertDialog(
+            onDismissRequest = { pendingDeleteNight = null },
+            shape = RoundedCornerShape(32.dp),
+            title = { Text("Delete overnight record?") },
+            text = { Text("Removes ${target.startLevel}% → ${target.endLevel}% (${Calc.fmtDateTime(target.start)}).") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = repo.deleteNight(target.start)
+                    pendingDeleteNight = null
+                    if (deleted) repo.showNotice("Overnight record deleted")
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteNight = null }) { Text("Cancel") } }
+        )
     }
 }
 
