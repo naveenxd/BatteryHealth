@@ -36,4 +36,15 @@ class UpdaterTest {
         assertEquals("2 KB", UpdaterLogic.formatBytes(2048L))
         assertEquals("6.0 MB", UpdaterLogic.formatBytes(6L * 1_048_576L))
     }
+
+    @Test
+    fun shouldAutoShowSheetRespectsSkipUntilNextRelease() {
+        assertTrue(UpdaterLogic.shouldAutoShowSheet("1.7.0", "v1.8.0", "", false))
+        assertFalse(UpdaterLogic.shouldAutoShowSheet("1.7.0", "v1.8.0", "v1.8.0", false))
+        assertFalse(UpdaterLogic.shouldAutoShowSheet("1.7.0", "1.8.0", "V1.8.0", false))
+        assertTrue(UpdaterLogic.shouldAutoShowSheet("1.7.0", "v2.0.0", "v1.8.0", false))
+        assertTrue(UpdaterLogic.shouldAutoShowSheet("1.7.0", "v1.8.0", "v1.8.0", true))
+        assertFalse(UpdaterLogic.shouldAutoShowSheet("1.8.0", "v1.8.0", "", false))
+        assertFalse(UpdaterLogic.shouldAutoShowSheet("1.8.0", "v1.8.0", "", true))
+    }
 }

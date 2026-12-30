@@ -137,6 +137,20 @@ internal object UpdaterLogic {
         }
         return false
     }
+
+    /** Returns true if the update sheet should auto-open for [remoteTag] given the user's [skippedTag]. */
+    fun shouldAutoShowSheet(
+        localVersion: String,
+        remoteTag: String,
+        skippedTag: String,
+        forceSheet: Boolean
+    ): Boolean {
+        if (!isNewer(localVersion, remoteTag)) return false
+        if (forceSheet) return true
+        val normRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
+        val normSkipped = skippedTag.trim().removePrefix("v").removePrefix("V")
+        return normRemote.isNotEmpty() && !normRemote.equals(normSkipped, ignoreCase = true)
+    }
 }
 
 object AppUpdater {
@@ -184,7 +198,37 @@ object AppUpdater {
     /** Returns true when [remote] is strictly newer than [local] (semver x.y.z comparison). */
     fun isNewer(local: String, remote: String): Boolean = UpdaterLogic.isNewer(local, remote)
 
-    /** Checks for updates every time the app opens, notifies once per new tag, and opens the sheet. */
+    private fun cachedAvailableInfo(context: Context, prefs: Prefs): ReleaseInfo? {
+        val local = currentVersion(context)
+        lastCheckedInfo?.takeIf { isNewer(local, it.tag) }?.let { return it }
+        if (prefs.updateCachedJson.isBlank()) return null
+        val parsed = runCatching { parseReleaseJson(context, prefs.updateCachedJson) }.getOrNull()
+        return (parsed as? UpdateState.Available)?.info?.takeIf { isNewer(local, it.tag) }
+    }
+
+    private fun presentAvailable(
+        context: Context,
+        prefs: Prefs,
+        info: ReleaseInfo,
+        forceSheet: Boolean,
+        notify: Boolean
+    ) {
+        val cur = updateState
+        val keepReady = cur is UpdateState.Ready && cur.info.tag == info.tag && cur.file.exists()
+        if (!keepReady) {
+            updateState = UpdateState.Available(info)
+        }
+        lastCheckedInfo = info
+        if (notify && info.tag != prefs.notifiedUpdateTag) {
+            prefs.notifiedUpdateTag = info.tag
+            Notifications.updateAvailable(context, info)
+        }
+        if (UpdaterLogic.shouldAutoShowSheet(currentVersion(context), info.tag, prefs.dismissedUpdateTag, forceSheet)) {
+            showSheet = true
+        }
+    }
+
+    /** Checks for updates every time the app opens, notifies once per new tag, and opens the sheet unless skipped. */
     suspend fun checkOnOpen(context: Context, prefs: Prefs, forceSheet: Boolean = false) {
         if (!prefs.setupDone) return
         val now = System.currentTimeMillis()
@@ -193,27 +237,27 @@ object AppUpdater {
             updateState is UpdateState.Installing
         ) return
         val shouldForce = forceSheet || pendingForceSheet
-        if (!shouldForce && now - lastCheckAttemptMs < OPEN_CHECK_DEBOUNCE_MS) return
+        if (!shouldForce && now - lastCheckAttemptMs < OPEN_CHECK_DEBOUNCE_MS) {
+            cachedAvailableInfo(context, prefs)?.let {
+                presentAvailable(context, prefs, it, forceSheet = false, notify = false)
+            }
+            return
+        }
         pendingForceSheet = false
         lastCheckAttemptMs = now
         prefs.lastUpdateCheckMs = now
-        val result = checkForUpdate(context)
-        if (result is UpdateState.Available) {
-            val cur = updateState
-            val keepReady = cur is UpdateState.Ready && cur.info.tag == result.info.tag && cur.file.exists()
-            if (!keepReady) {
+        when (val result = checkForUpdate(context)) {
+            is UpdateState.Available -> presentAvailable(context, prefs, result.info, shouldForce, notify = true)
+            is UpdateState.UpToDate -> {
+                lastCheckedInfo = null
                 updateState = result
             }
-            lastCheckedInfo = result.info
-            if (result.info.tag != prefs.notifiedUpdateTag) {
-                prefs.notifiedUpdateTag = result.info.tag
-                Notifications.updateAvailable(context, result.info)
+            is UpdateState.Error -> {
+                cachedAvailableInfo(context, prefs)?.let {
+                    presentAvailable(context, prefs, it, shouldForce, notify = false)
+                }
             }
-            if (shouldForce || result.info.tag != prefs.dismissedUpdateTag) {
-                showSheet = true
-            }
-        } else if (result is UpdateState.UpToDate) {
-            updateState = result
+            else -> Unit
         }
     }
 
