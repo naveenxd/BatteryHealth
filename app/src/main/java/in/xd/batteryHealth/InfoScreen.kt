@@ -125,13 +125,18 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        s.powerW?.let { "${Calc.fmtNumber(it)} W" } ?: "—",
+                        s.powerW?.let { "${if (s.powerIsEstimated) "~" else ""}${Calc.fmtNumber(it)} W" } ?: "—",
                         style = MaterialTheme.typography.headlineSmall.copy(fontFamily = displayFontFamily).tabular(),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        if (s.charging) "Power in" else "Power out",
+                        when {
+                            s.powerIsEstimated && s.charging -> "Power in (est.)"
+                            s.powerIsEstimated -> "Power out (est.)"
+                            s.charging -> "Power in"
+                            else -> "Power out"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                     )
@@ -146,7 +151,10 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
             if (s.voltageMv == null && s.rawVoltage != null) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Power unavailable — phone reported raw voltage ${s.rawVoltage}.",
+                    if (s.powerIsEstimated)
+                        "Power estimated (~) using current × nominal voltage — phone reported raw voltage ${s.rawVoltage}."
+                    else
+                        "Power unavailable — phone reported raw voltage ${s.rawVoltage}.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                 )

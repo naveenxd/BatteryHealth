@@ -593,7 +593,7 @@ private fun LiveChargingHero(repo: AppRepo, onClick: (() -> Unit)? = null) {
                 RollingText(
                     text = when {
                         fullNow -> "Full"
-                        chargingNow && s.powerW != null -> "${Calc.fmtNumber(s.powerW!!)} W"
+                        chargingNow && s.powerW != null -> "${if (s.powerIsEstimated) "~" else ""}${Calc.fmtNumber(s.powerW!!)} W"
                         chargingNow -> "Charging"
                         pluggedIdle -> s.statusLabel
                         else -> "On battery"
@@ -649,7 +649,7 @@ private fun LiveChargingHero(repo: AppRepo, onClick: (() -> Unit)? = null) {
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!s.plugged) {
-                HeroStatChip("Power out", s.powerW?.let { "${Calc.fmtNumber(it)} W" } ?: "—", ink, Modifier.weight(1f))
+                HeroStatChip(if (s.powerIsEstimated) "Power out (~)" else "Power out", s.powerW?.let { "${if (s.powerIsEstimated) "~" else ""}${Calc.fmtNumber(it)} W" } ?: "—", ink, Modifier.weight(1f))
             } else {
                 HeroStatChip("Current", s.currentMa?.let { "${Calc.fmtNumber(abs(it), 0)} mA" } ?: "—", ink, Modifier.weight(1f))
             }

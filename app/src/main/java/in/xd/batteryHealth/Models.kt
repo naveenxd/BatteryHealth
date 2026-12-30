@@ -29,7 +29,8 @@ data class Snapshot(
     val cells: Int,
     val ts: Long,
     val etaPhoneMs: Long?,
-    val rawVoltage: Int? = null
+    val rawVoltage: Int? = null,
+    val estimatedVoltageMv: Int? = null
 ) {
     val charging: Boolean get() = plugged && (status == 2 || status == 5)
     val full: Boolean get() = plugged && (status == 5 || level == 100)
@@ -50,11 +51,15 @@ data class Snapshot(
             8 -> "Dock"
             else -> "On Battery"
         }
+    /** True when watts use a nominal cell-voltage estimate (corrupt driver voltage). */
+    val powerIsEstimated: Boolean
+        get() = voltageMv == null && estimatedVoltageMv != null && currentMa != null
+
     /** Watts into the battery while charging, watts out while discharging. */
     val powerW: Double?
         get() {
             val c = currentMa ?: return null
-            val v = voltageMv ?: return null
+            val v = voltageMv ?: estimatedVoltageMv ?: return null
             return abs(c) * v * cells / 1_000_000.0
         }
     val perCellVoltage: Double? get() = voltageMv?.let { it / 1000.0 }

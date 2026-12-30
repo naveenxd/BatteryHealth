@@ -45,6 +45,31 @@ object BatteryReader {
         return if (mv in 1_500L..15_000L) mv.toInt() else null
     }
 
+    /**
+     * Estimates per-cell voltage in mV ONLY when a driver reports truncated integer
+     * Volts (`3`..`5`, e.g. Realme RMX3867 on Android 16) and sysfs is blocked.
+     * Kept separate from [Snapshot.voltageMv] so real voltage chips stay honest.
+     */
+    internal fun estimateVoltageMv(
+        rawVoltage: Int?,
+        level: Int?,
+        charging: Boolean
+    ): Int? {
+        if (rawVoltage == null || rawVoltage !in 3..5) return null
+        if (normalizeVoltageMv(rawVoltage.toLong()) != null) return null
+        val pct = (level ?: 50).coerceIn(0, 100)
+        val curveMv = if (charging) {
+            (3_750 + pct * 6.0).roundToInt()
+        } else {
+            (3_650 + pct * 5.5).roundToInt()
+        }
+        return when (rawVoltage) {
+            3 -> curveMv.coerceIn(3_500, 3_999)
+            4 -> curveMv.coerceIn(4_000, 4_450)
+            else -> if (charging) 4_350 else 4_200
+        }
+    }
+
     private fun firstValidVoltageMv(vararg paths: String): Int? {
         for (p in paths) normalizeVoltageMv(readLong(p))?.let { return it }
         return null
@@ -231,11 +256,15 @@ object BatteryReader {
         }
         val counterUah = readChargeCounterUah(context, level)
         val counter = counterUah?.let { (it / 1000L).toInt() }?.takeIf { it > 0 }
+        val estimatedVoltage = if (voltage == null) {
+            estimateVoltageMv(rawVolt, level, plug != 0 && (status == 2 || status == 5))
+        } else null
+        val effectiveVoltage = voltage ?: estimatedVoltage
         val detectedCells = prefs.cells.takeIf { it in 1..2 } ?: if ((voltage ?: 0) > 5000) 2 else 1
         val rawCurrent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Int.MIN_VALUE }
         val currentMa: Double? = rawCurrent?.let { raw ->
             if (abs(raw.toLong()) > 100_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
-            resolveCurrentMa(raw, voltage, detectedCells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted)
+            resolveCurrentMa(raw, effectiveVoltage, detectedCells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted)
         }
         val tech = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() }
         val healthFlag = intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, 1) ?: 1
@@ -248,7 +277,7 @@ object BatteryReader {
             counterMah = counter, currentMa = currentMa, rawCurrentUa = rawCurrent?.toLong(),
             technology = tech, healthFlag = healthFlag, capacityMah = original, chip = chip,
             cells = detectedCells, ts = System.currentTimeMillis(), etaPhoneMs = eta,
-            rawVoltage = rawVolt
+            rawVoltage = rawVolt, estimatedVoltageMv = estimatedVoltage
         )
     }
 }

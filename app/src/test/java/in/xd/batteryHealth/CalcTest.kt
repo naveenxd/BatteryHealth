@@ -124,4 +124,33 @@ class CalcTest {
         // Sign inversion applies after scaling.
         assertEquals(-487.0, BatteryReader.resolveCurrentMa(487_000, 4400, 2, false, false, true), 0.01)
     }
+
+    @Test
+    fun estimateVoltageMvHandlesTruncatedVoltDrivers() {
+        assertEquals(4184, BatteryReader.estimateVoltageMv(rawVoltage = 4, level = 97, charging = false))
+        assertEquals(4000, BatteryReader.estimateVoltageMv(rawVoltage = 4, level = 11, charging = true))
+        assertEquals(4350, BatteryReader.estimateVoltageMv(rawVoltage = 4, level = 100, charging = true))
+        assertEquals(3925, BatteryReader.estimateVoltageMv(rawVoltage = 3, level = 50, charging = false))
+        assertNull(BatteryReader.estimateVoltageMv(rawVoltage = 0, level = 50, charging = false))
+        assertNull(BatteryReader.estimateVoltageMv(rawVoltage = -1, level = 50, charging = false))
+        assertNull(BatteryReader.estimateVoltageMv(rawVoltage = 4200, level = 50, charging = false))
+    }
+
+    @Test
+    fun snapshotUsesEstimatedVoltageWithoutFakingRealVoltage() {
+        val estMv = BatteryReader.estimateVoltageMv(rawVoltage = 4, level = 50, charging = true)
+        val snap = Snapshot(
+            level = 50, status = 2, plug = 1, voltageMv = null, tempC = 35.0,
+            counterMah = 2500, currentMa = 4000.0, rawCurrentUa = 4000L,
+            technology = "Li-ion", healthFlag = 2, capacityMah = 5000, chip = ChipInfo(),
+            cells = 1, ts = 1000L, etaPhoneMs = null, rawVoltage = 4,
+            estimatedVoltageMv = estMv
+        )
+        assertNull(snap.voltageMv)
+        assertTrue(snap.powerIsEstimated)
+        assertEquals(4.05 * 4.0, snap.powerW!!, 0.05)
+
+        val missing = snap.copy(estimatedVoltageMv = null)
+        assertNull(missing.powerW)
+    }
 }
