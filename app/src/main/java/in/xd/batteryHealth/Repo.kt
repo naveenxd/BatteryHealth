@@ -1251,6 +1251,46 @@ class AppRepo private constructor(context: Context) {
     }
 
     @Synchronized
+    fun deleteSession(startKey: Long): Boolean {
+        val next = sessions.filterNot { it.start == startKey }
+        val removedSaved = next.size != sessions.size
+        val removedActive = activeSession?.start == startKey
+        if (!removedSaved && !removedActive) return false
+        if (removedSaved) saveSessions(next)
+        if (removedActive) saveActiveSession(null)
+        diag("charge session deleted start=$startKey")
+        recompute()
+        return true
+    }
+
+    @Synchronized
+    fun deleteDischarge(startKey: Long): Boolean {
+        if (activeDischarge?.start == startKey) return false
+        val next = discharges.filterNot { it.start == startKey }
+        if (next.size == discharges.size) return false
+        saveDischarges(next)
+        if (lastDischarge?.start == startKey) {
+            val replacement = next.maxByOrNull { it.end }
+            lastDischarge = replacement
+            prefs.lastDischarge = replacement?.toJson()?.toString()
+            prefs.lastDischargePoints = "[]"
+        }
+        diag("discharge deleted start=$startKey")
+        recompute()
+        return true
+    }
+
+    @Synchronized
+    fun deleteReading(ts: Long): Boolean {
+        val next = readings.filterNot { it.ts == ts }
+        if (next.size == readings.size) return false
+        saveReadings(next)
+        diag("full-charge reading deleted ts=$ts")
+        recompute()
+        return true
+    }
+
+    @Synchronized
     fun clearSessionsOnly() {
         sessions = emptyList()
         activeSession = null

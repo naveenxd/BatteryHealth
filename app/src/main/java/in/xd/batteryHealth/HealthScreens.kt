@@ -716,9 +716,11 @@ fun HealthHistoryScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Uni
 
 @Composable
 fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
+    repo.uiVersion
     val readings = repo.readings.sortedByDescending { it.ts }
     val orig = repo.health.originalMah ?: repo.snapshot.capacityMah?.toDouble()
     var confirm by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Reading?>(null) }
     SubScreen(title = "Saved Readings", subtitle = "Kept automatically at 100%", onBack = onBack) {
         Spacer(Modifier.height(6.dp))
         if (readings.isEmpty()) {
@@ -773,6 +775,23 @@ fun ReadingsScreen(repo: AppRepo, onBack: () -> Unit) {
                 Text("Clear all readings", color = MaterialTheme.colorScheme.error)
             }
         }
+    }
+    if (pendingDelete != null) {
+        val target = pendingDelete!!
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            shape = RoundedCornerShape(32.dp),
+            title = { Text("Delete reading?") },
+            text = { Text("Removes ${Calc.fmtInt(target.mah)} mAh from ${Calc.fmtDateTime(target.ts)}.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = repo.deleteReading(target.ts)
+                    pendingDelete = null
+                    if (deleted) repo.showNotice("Reading deleted")
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
     }
     if (confirm) {
         AlertDialog(

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -955,20 +957,31 @@ fun BatteryUseHistoryScreen(repo: AppRepo, onBack: () -> Unit, open: (String) ->
 @Composable
 fun DischargeDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit, open: (String) -> Unit) {
     val rec = (repo.discharges + listOfNotNull(repo.activeDischarge, repo.lastDischarge)).firstOrNull { it.start == startKey }
+    val isActive = rec != null && rec.end == 0L
     val points: JSONArray = remember(startKey, repo.uiVersion) {
         if (repo.lastDischarge?.start == startKey) repo.lastDischargePoints()
         else if (repo.activeDischarge?.start == startKey) repo.dischargePoints()
         else JSONArray()
     }
     val context = LocalContext.current
-    SubScreen(title = "Discharge Detail", onBack = onBack) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    SubScreen(
+        title = "Discharge Detail",
+        onBack = onBack,
+        actions = {
+            if (rec != null && !isActive) {
+                Box(Modifier.padding(end = 8.dp)) {
+                    TonalIconButton(Icons.Rounded.DeleteOutline, "Delete discharge", onClick = { confirmDelete = true })
+                }
+            }
+        }
+    ) {
         Spacer(Modifier.height(6.dp))
         if (rec == null) {
             AppCard { Text("That discharge is no longer saved.", style = MaterialTheme.typography.bodyMedium) }
             return@SubScreen
         }
         val now = System.currentTimeMillis()
-        val isActive = rec.end == 0L
         val totalMs = rec.liveTotalMs(now)
         val screenOn = repo.accurateScreenOnMs(rec, now)
         val deep = rec.liveDeepSleepMs(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
@@ -1030,6 +1043,27 @@ fun DischargeDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit, ope
             Spacer(Modifier.height(10.dp))
             TonalButton("Allow Usage Access for per-app screen time", onClick = { openUsageAccess(context) }, modifier = Modifier.fillMaxWidth())
         }
+    }
+    if (confirmDelete && rec != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            shape = RoundedCornerShape(32.dp),
+            title = { Text("Delete discharge?") },
+            text = { Text("Removes ${rec.startLevel}% → ${rec.endLevel}% from your history.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = repo.deleteDischarge(rec.start)
+                    confirmDelete = false
+                    if (deleted) {
+                        repo.showNotice("Discharge deleted")
+                        onBack()
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

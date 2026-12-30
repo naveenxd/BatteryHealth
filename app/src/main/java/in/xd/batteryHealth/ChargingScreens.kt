@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
@@ -305,15 +306,26 @@ fun SessionDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit) {
     repo.uiVersion
     repo.prefsVersion
     val session = (repo.sessions + listOfNotNull(repo.activeSession)).firstOrNull { it.start == startKey }
+    val isActive = session != null && repo.activeSession?.start == session.start
     var showCustomTag by remember { mutableStateOf(false) }
     var customTagText by remember { mutableStateOf("") }
-    SubScreen(title = "Charge Session", onBack = onBack) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    SubScreen(
+        title = "Charge Session",
+        onBack = onBack,
+        actions = {
+            if (session != null && !isActive) {
+                Box(Modifier.padding(end = 8.dp)) {
+                    TonalIconButton(Icons.Rounded.DeleteOutline, "Delete charge session", onClick = { confirmDelete = true })
+                }
+            }
+        }
+    ) {
         Spacer(Modifier.height(6.dp))
         if (session == null) {
             AppCard { Text("That charge is no longer saved.", style = MaterialTheme.typography.bodyMedium) }
             return@SubScreen
         }
-        val isActive = repo.activeSession?.start == session.start
         val sem = batteryColors
         AppHero(
             sharedKey = "session:${session.start}",
@@ -501,6 +513,27 @@ fun SessionDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showCustomTag = false }) { Text("Cancel") }
+            }
+        )
+    }
+    if (confirmDelete && session != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            shape = RoundedCornerShape(32.dp),
+            title = { Text("Delete charge session?") },
+            text = { Text("Removes ${session.startLevel}% → ${session.endLevel}% from your history and health estimates.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleted = repo.deleteSession(session.start)
+                    confirmDelete = false
+                    if (deleted) {
+                        repo.showNotice("Charge session deleted")
+                        onBack()
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
             }
         )
     }
