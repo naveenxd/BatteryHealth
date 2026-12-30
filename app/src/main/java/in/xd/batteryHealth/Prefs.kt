@@ -47,6 +47,12 @@ class Prefs(context: Context) {
     var calibrationTipDismissed: Boolean
         get() = sp.getBoolean("calibration_tip_dismissed", false)
         set(v) = sp.edit().putBoolean("calibration_tip_dismissed", v).apply()
+    var lastBackupMs: Long
+        get() = sp.getLong("last_backup_ms", 0L)
+        set(v) = sp.edit().putLong("last_backup_ms", v).apply()
+    var bestCareScore: Int
+        get() = sp.getInt("best_care_score", 0)
+        set(v) = sp.edit().putInt("best_care_score", v).apply()
     var useFahrenheit: Boolean
         get() = sp.getBoolean("use_fahrenheit", false)
         set(v) = sp.edit().putBoolean("use_fahrenheit", v).apply()

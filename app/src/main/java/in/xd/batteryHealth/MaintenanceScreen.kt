@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
+    repo.prefsVersion
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = repo.prefs
@@ -55,7 +56,11 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                 }
             }
             dataBusy = false
-            res.onSuccess { repo.showNotice("Backup saved") }
+            res.onSuccess {
+                prefs.lastBackupMs = System.currentTimeMillis()
+                repo.notifyPrefs()
+                repo.showNotice("Backup saved")
+            }
                 .onFailure { repo.showNotice(it.message ?: "Could not save backup") }
         }
     }
@@ -110,7 +115,8 @@ fun MaintenanceScreen(repo: AppRepo, onBack: () -> Unit) {
                 0 -> GroupedActionTile(
                     title = "Save JSON backup",
                     shape = shape,
-                    subtitle = "All logs, readings, tests & preferences",
+                    subtitle = if (prefs.lastBackupMs > 0L) "Last saved ${Calc.fmtRelativeDayTime(prefs.lastBackupMs)}"
+                    else "Never backed up · logs, readings & prefs",
                     value = if (dataBusy) "Busy…" else "Save",
                     icon = Icons.Rounded.Save,
                     onClick = {
