@@ -46,9 +46,55 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal data class WeeklyComparison(
+    val avgScreenOnMs: Long?,
+    val sotDeltaMs: Long?,
+    val avgNightRate: Double?,
+    val nightDeltaRate: Double?,
+    val chargeCount: Int,
+    val chargeDeltaCount: Int?
+) {
+    val hasAnyData: Boolean get() = chargeCount > 0 || avgScreenOnMs != null || avgNightRate != null
+}
+
+internal fun computeWeeklyComparison(
+    sessions: List<ChargeSession>,
+    discharges: List<DischargeRecord>,
+    nights: List<NightRecord>,
+    nowMs: Long = System.currentTimeMillis()
+): WeeklyComparison {
+    val weekMs = 7L * 86_400_000L
+    val thisStart = nowMs - weekMs
+    val prevStart = nowMs - 2L * weekMs
+
+    val thisCharges = sessions.count { it.end in thisStart..nowMs }
+    val prevCharges = sessions.count { it.end >= prevStart && it.end < thisStart }
+
+    val thisSots = discharges.filter { it.end in thisStart..nowMs && it.end > it.start && it.screenOnMs > 0L }.map { it.screenOnMs }
+    val prevSots = discharges.filter { it.end >= prevStart && it.end < thisStart && it.end > it.start && it.screenOnMs > 0L }.map { it.screenOnMs }
+    val avgSot = if (thisSots.isEmpty()) null else thisSots.average().toLong()
+    val prevAvgSot = if (prevSots.isEmpty()) null else prevSots.average().toLong()
+
+    val thisNights = nights.filter { it.end in thisStart..nowMs }.map { it.rate }
+    val prevNights = nights.filter { it.end >= prevStart && it.end < thisStart }.map { it.rate }
+    val avgNight = if (thisNights.isEmpty()) null else thisNights.average()
+    val prevAvgNight = if (prevNights.isEmpty()) null else prevNights.average()
+
+    return WeeklyComparison(
+        avgScreenOnMs = avgSot,
+        sotDeltaMs = if (avgSot != null && prevAvgSot != null) avgSot - prevAvgSot else null,
+        avgNightRate = avgNight,
+        nightDeltaRate = if (avgNight != null && prevAvgNight != null) avgNight - prevAvgNight else null,
+        chargeCount = thisCharges,
+        chargeDeltaCount = if (prevCharges > 0) thisCharges - prevCharges else null
+    )
+}
 
 private sealed class HistoryEntry(val sortTs: Long) {
     data class Charge(val session: ChargeSession, val live: Boolean) : HistoryEntry(session.end.coerceAtLeast(session.start))
@@ -158,24 +204,11 @@ fun HistoryScreen(
             Column(Modifier.fillMaxWidth()) {
                 when (mode) {
                     0 -> {
-                        val weekCutoff = remember(repo.uiVersion) { System.currentTimeMillis() - 7L * 86_400_000L }
-                        val weekCharges = remember(repo.sessions, weekCutoff) { repo.sessions.count { it.end >= weekCutoff } }
-                        val weekDrains = remember(repo.discharges, weekCutoff) {
-                            repo.discharges.filter { it.end >= weekCutoff && it.end > it.start && it.screenOnMs > 0L }
+                        val weekly = remember(repo.sessions, repo.discharges, repo.nights, repo.uiVersion) {
+                            computeWeeklyComparison(repo.sessions, repo.discharges, repo.nights)
                         }
-                        val weekAvgSotMs = remember(weekDrains) {
-                            if (weekDrains.isEmpty()) null else weekDrains.map { it.screenOnMs }.average().toLong()
-                        }
-                        val weekNights = remember(repo.nights, weekCutoff) { repo.nights.filter { it.end >= weekCutoff } }
-                        val weekAvgNight = remember(weekNights) {
-                            if (weekNights.isEmpty()) null else weekNights.map { it.rate }.average()
-                        }
-                        if (weekCharges > 0 || weekAvgSotMs != null || weekAvgNight != null) {
-                            WeeklySummaryStrip(
-                                avgScreenOnMs = weekAvgSotMs,
-                                avgNightRate = weekAvgNight,
-                                chargeCount = weekCharges
-                            )
+                        if (weekly.hasAnyData) {
+                            WeeklySummaryStrip(weekly)
                             Spacer(Modifier.height(4.dp))
                         }
 
@@ -438,17 +471,27 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun WeeklySummaryStrip(
-    avgScreenOnMs: Long?,
-    avgNightRate: Double?,
-    chargeCount: Int
-) {
+private fun WeeklySummaryStrip(weekly: WeeklyComparison) {
     val sem = batteryColors
     val nightColor = when {
-        avgNightRate == null -> MaterialTheme.colorScheme.onSurface
-        avgNightRate <= 0.8 -> sem.healthy
-        avgNightRate <= 1.5 -> sem.caution
+        weekly.avgNightRate == null -> MaterialTheme.colorScheme.onSurface
+        weekly.avgNightRate <= 0.8 -> sem.healthy
+        weekly.avgNightRate <= 1.5 -> sem.caution
         else -> sem.critical
+    }
+    val sotDelta = weekly.sotDeltaMs?.takeIf { abs(it) >= 60_000L }?.let {
+        "${if (it > 0) "+" else "−"}${Calc.fmtDurationCompact(abs(it))} vs last"
+    }
+    val nightDelta = weekly.nightDeltaRate?.takeIf { abs(it) >= 0.05 }?.let {
+        "${if (it > 0) "+" else "−"}${Calc.fmtNumber(abs(it))}% vs last"
+    }
+    val nightDeltaColor = when {
+        weekly.nightDeltaRate == null || abs(weekly.nightDeltaRate) < 0.05 -> MaterialTheme.colorScheme.onSurfaceVariant
+        weekly.nightDeltaRate < 0 -> sem.healthy
+        else -> sem.caution
+    }
+    val chargeDelta = weekly.chargeDeltaCount?.let {
+        if (it == 0) "Same as last" else "${if (it > 0) "+" else "−"}${abs(it)} vs last"
     }
     SectionLabel("This week")
     Row(
@@ -461,9 +504,11 @@ private fun WeeklySummaryStrip(
             icon = Icons.Rounded.Timer,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
             iconBg = MaterialTheme.colorScheme.primaryContainer,
-            value = avgScreenOnMs?.let { Calc.fmtDurationCompact(it) } ?: "—",
+            value = weekly.avgScreenOnMs?.let { Calc.fmtDurationCompact(it) } ?: "—",
             valueColor = MaterialTheme.colorScheme.onSurface,
-            label = "Avg SOT"
+            label = "Avg SOT",
+            delta = sotDelta,
+            deltaColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
         WeeklyPillTile(
             modifier = Modifier.weight(1f),
@@ -471,9 +516,11 @@ private fun WeeklySummaryStrip(
             icon = Icons.Rounded.Bedtime,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
             iconBg = MaterialTheme.colorScheme.primaryContainer,
-            value = avgNightRate?.let { "−${Calc.fmtNumber(it)}%" } ?: "—",
+            value = weekly.avgNightRate?.let { "−${Calc.fmtNumber(it)}%" } ?: "—",
             valueColor = nightColor,
-            label = "Night /h"
+            label = "Night /h",
+            delta = nightDelta,
+            deltaColor = nightDeltaColor
         )
         WeeklyPillTile(
             modifier = Modifier.weight(1f),
@@ -481,9 +528,11 @@ private fun WeeklySummaryStrip(
             icon = Icons.Rounded.Bolt,
             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
             iconBg = MaterialTheme.colorScheme.primaryContainer,
-            value = chargeCount.toString(),
+            value = weekly.chargeCount.toString(),
             valueColor = MaterialTheme.colorScheme.onSurface,
-            label = if (chargeCount == 1) "Charge" else "Charges"
+            label = if (weekly.chargeCount == 1) "Charge" else "Charges",
+            delta = chargeDelta,
+            deltaColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -497,7 +546,9 @@ private fun WeeklyPillTile(
     iconBg: androidx.compose.ui.graphics.Color,
     value: String,
     valueColor: androidx.compose.ui.graphics.Color,
-    label: String
+    label: String,
+    delta: String? = null,
+    deltaColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Column(
         modifier
@@ -529,6 +580,16 @@ private fun WeeklyPillTile(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
+        if (delta != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                delta,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = deltaColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
