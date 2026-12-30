@@ -99,6 +99,9 @@ class AppRepo private constructor(context: Context) {
     fun recompute() {
         health = Calc.computeHealth(snapshot, readings, sessions, capResults)
         care = Calc.careScore(sessions, prefs)
+        if (care.score != null && care.score!! > prefs.bestCareScore) {
+            prefs.bestCareScore = care.score!!
+        }
         wear = Calc.wearEstimate(health.healthPct, snapshot.chip.cycles, readings)
         thermalStatus = Calc.thermalStatus(appContext)
         uiVersion++
@@ -1328,6 +1331,7 @@ class AppRepo private constructor(context: Context) {
         prefs.tempAlert = true; prefs.tempAlertC = 42
         prefs.nightAuto = true; prefs.nightNotify = true
         prefs.calibrationTipDismissed = false
+        prefs.bestCareScore = 0
         prefs.setFlag("charge_fired", false); prefs.setFlag("temp_fired", false)
         if (includeSetup) { prefs.setupDone = false; prefs.setupStep = 0 }
         // Drop any day-keyed time-at-100% counters as part of the full reset.

@@ -151,6 +151,15 @@ fun InfoScreen(repo: AppRepo, onBack: () -> Unit, open: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                 )
             }
+            val cellHint = Calc.dualCellHint(s, prefs.cells)
+            if (cellHint != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    cellHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f)
+                )
+            }
         }
 
         // Bento Row: Charge Counter + Cycles

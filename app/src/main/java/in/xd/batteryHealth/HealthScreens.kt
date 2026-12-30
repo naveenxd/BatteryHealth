@@ -846,6 +846,27 @@ fun CareScreen(repo: AppRepo, onBack: () -> Unit) {
             }
         }
         if (care.habits.isNotEmpty()) {
+            val insights = remember(care) { Calc.careInsights(care) }
+            val bestScore = repo.prefs.bestCareScore
+            val highlights = buildList {
+                if (bestScore > 0) add(Triple("Best care score", "$bestScore / 100", Icons.Rounded.Favorite to sem.healthy))
+                insights.cleanest?.let { add(Triple("Cleanest habit", it.name, Icons.Rounded.CheckCircle to sem.healthy)) }
+                insights.biggestDrag?.let { add(Triple("Biggest wear source", it.name, Icons.Rounded.WarningAmber to sem.caution)) }
+            }
+            if (highlights.isNotEmpty()) {
+                SectionLabel("Highlights")
+                GroupedContainer(highlights.size) { i, shape ->
+                    val (title, value, iconPair) = highlights[i]
+                    GroupedActionTile(
+                        title = title,
+                        value = value,
+                        valueColor = iconPair.second,
+                        icon = iconPair.first,
+                        shape = shape,
+                        showChevron = false
+                    )
+                }
+            }
             SectionLabel("Habit breakdown")
             GroupedContainer(care.habits.size) { i, shape ->
                 val habit = care.habits[i]

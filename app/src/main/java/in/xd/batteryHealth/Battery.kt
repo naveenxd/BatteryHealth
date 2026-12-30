@@ -491,6 +491,50 @@ object Calc {
         }
     }
 
+    data class CareInsights(val cleanest: Habit?, val biggestDrag: Habit?)
+
+    fun careInsights(care: CareScore): CareInsights {
+        val valid = care.habits.filter { it.max > 0.0 }
+        if (valid.isEmpty()) return CareInsights(null, null)
+        val cleanest = valid.maxByOrNull { it.earned / it.max }?.takeIf { it.earned / it.max >= 0.85 }
+        val drag = valid.minByOrNull { it.earned / it.max }?.takeIf { it.earned / it.max < 0.85 }
+        return CareInsights(cleanest, drag)
+    }
+
+    data class ThrottlePoint(val level: Int, val tempC: Double, val fromW: Double, val toW: Double)
+
+    /** Detects sustained post-peak charging power drop (<=65% of >=10 W peak). */
+    fun detectChargingThrottle(samples: List<Sample>): ThrottlePoint? {
+        val charging = samples.filter { it.watts >= 0.5 }
+        if (charging.size < 4) return null
+        var peakIdx = 0
+        for (i in 1 until charging.size) {
+            if (charging[i].watts > charging[peakIdx].watts) peakIdx = i
+        }
+        val peakW = charging[peakIdx].watts
+        if (peakW < 10.0 || peakIdx >= charging.lastIndex) return null
+        val threshold = peakW * 0.65
+        for (i in peakIdx + 1 until charging.size) {
+            val cur = charging[i]
+            val sustained = i == charging.lastIndex || charging[i + 1].watts <= threshold
+            if (cur.watts <= threshold && sustained) {
+                return ThrottlePoint(level = cur.level, tempC = cur.tempC, fromW = peakW, toW = cur.watts)
+            }
+        }
+        return null
+    }
+
+    /** Returns an actionable hint when battery driver voltage/capacity strongly indicates a dual-cell mismatch. */
+    fun dualCellHint(s: Snapshot, manualCells: Int): String? = when {
+        manualCells == 1 && (s.voltageMv ?: 0) > 5_000 ->
+            "Phone reports >5 V (dual-cell pack) — switch cell type to Auto or Dual on the Charge tab."
+        manualCells == 0 && s.cells == 1 && s.plug == 1 && s.charging &&
+            s.chip.designMah != null && s.capacityMah != null && s.capacityMah > 0 &&
+            s.chip.designMah in 1_800..(s.capacityMah * 0.6).toInt() ->
+            "Driver reports half-pack capacity (${fmtInt(s.chip.designMah)} mAh) — check cell override on the Charge tab if watts look halved."
+        else -> null
+    }
+
     fun careScore(sessions: List<ChargeSession>, prefs: Prefs, now: Long = System.currentTimeMillis()): CareScore {
         // Plugged at 100% over last 7 days, accumulated by the monitor.
         var fullMs = 0L

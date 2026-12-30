@@ -374,13 +374,18 @@ fun SessionDetailScreen(repo: AppRepo, startKey: Long, onBack: () -> Unit) {
         }
 
         SectionLabel("Details")
-        val rows = listOf(
-            "Started" to Calc.fmtDateTime(session.start),
-            "Ended" to if (isActive) "Still charging" else Calc.fmtDateTime(session.end),
-            "Battery wear" to "${Calc.fmtNumber(max(0, session.endLevel - session.startLevel) / 100.0, 2)} cycles",
-            "Charge counter" to "${Calc.fmtMah(session.startMah)} → ${Calc.fmtMah(session.endMah)}",
-            "Max temperature" to if (session.maxTemp > 0) Calc.fmtTempShort(session.maxTemp) else "—"
-        )
+        val throttle = remember(session.samples) { Calc.detectChargingThrottle(session.samples) }
+        val rows = buildList {
+            add("Started" to Calc.fmtDateTime(session.start))
+            add("Ended" to if (isActive) "Still charging" else Calc.fmtDateTime(session.end))
+            add("Battery wear" to "${Calc.fmtNumber(max(0, session.endLevel - session.startLevel) / 100.0, 2)} cycles")
+            add("Charge counter" to "${Calc.fmtMah(session.startMah)} → ${Calc.fmtMah(session.endMah)}")
+            add("Max temperature" to if (session.maxTemp > 0) Calc.fmtTempShort(session.maxTemp) else "—")
+            if (throttle != null) {
+                val tempPart = if (throttle.tempC > 0.0) " · ${Calc.fmtTempShort(throttle.tempC, 0)}" else ""
+                add("Throttling" to "At ${throttle.level}% · ${Calc.fmtNumber(throttle.fromW, 0)}→${Calc.fmtNumber(throttle.toW, 0)} W$tempPart")
+            }
+        }
         GroupedContainer(rows.size) { i, shape ->
             GroupedActionTile(rows[i].first, shape, value = rows[i].second, showChevron = false)
         }
