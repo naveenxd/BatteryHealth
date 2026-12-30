@@ -420,10 +420,10 @@ fun HealthScreen(
         }
     }
 
-    val detailsCard: @Composable (Modifier, Boolean) -> Unit = { mod, includeHeader ->
+    val detailsCard: @Composable (Modifier, Boolean) -> Unit = { mod, cardStyle ->
         val detailCount = if (showHistoryRow) 3 else 2
-        Column(mod) {
-            if (includeHeader) SectionLabel("Details")
+        val tileBg = if (cardStyle) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+        val tiles: @Composable () -> Unit = {
             GroupedContainer(detailCount, modifier = Modifier.staggeredEnter(3)) { idx, shape ->
                 when {
                     idx == 0 -> GroupedActionTile(
@@ -440,6 +440,7 @@ fun HealthScreen(
                         },
                         icon = Icons.AutoMirrored.Rounded.TrendingDown,
                         shape = shape,
+                        containerColor = tileBg,
                         sharedKey = "tile_wear",
                         onClick = { open("wear") }
                     )
@@ -449,6 +450,7 @@ fun HealthScreen(
                         value = repo.readings.lastOrNull()?.let { "${Calc.fmtInt(it.mah)} mAh" },
                         icon = Icons.Rounded.AutoGraph,
                         shape = shape,
+                        containerColor = tileBg,
                         sharedKey = "tile_history",
                         onClick = { open("history") }
                     )
@@ -457,9 +459,26 @@ fun HealthScreen(
                         subtitle = if (h.methods.isNotEmpty()) "${h.methods.count { it.included }} of ${Calc.plural(h.methods.size, "method")} weighted" else "Charge counter & battery chip",
                         icon = Icons.Rounded.Shield,
                         shape = shape,
+                        containerColor = tileBg,
                         onClick = { open("how") }
                     )
                 }
+            }
+        }
+        if (cardStyle) {
+            AppCard(
+                modifier = mod.staggeredEnter(3),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                padding = PaddingValues(16.dp)
+            ) {
+                Text("Details", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(10.dp))
+                tiles()
+            }
+        } else {
+            Column(mod) {
+                SectionLabel("Details")
+                tiles()
             }
         }
     }
@@ -544,18 +563,17 @@ fun HealthScreen(
                 }
                 calibrationTip()
                 Spacer(Modifier.height(12.dp))
-                // Bottom Bento row: Health trend chart paired evenly with Details
+                // Bottom Bento row: exact same 1.15 : 1 column split + matching card header & bottom edge
                 if (readings.size >= 2) {
                     Row(
                         Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        trendCard(Modifier.weight(1.25f).fillMaxHeight(), 120.dp)
+                        trendCard(Modifier.weight(1.15f).fillMaxHeight(), 128.dp)
                         detailsCard(Modifier.weight(1f).fillMaxHeight(), true)
                     }
                 } else {
-                    detailsCard(Modifier.fillMaxWidth(), true)
+                    detailsCard(Modifier.fillMaxWidth(), false)
                 }
             }
         } else {
@@ -610,7 +628,7 @@ fun HealthScreen(
                     Spacer(Modifier.height(12.dp))
                     trendCard(Modifier.fillMaxWidth(), 88.dp)
                 }
-                detailsCard(Modifier.fillMaxWidth(), true)
+                detailsCard(Modifier.fillMaxWidth(), false)
             }
         }
     }
