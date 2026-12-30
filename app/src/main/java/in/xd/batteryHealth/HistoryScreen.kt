@@ -321,6 +321,11 @@ fun HistoryScreen(
                             if (repo.sessions.isNotEmpty()) {
                                 MonthlyChargingSummaryCard(sessions = repo.sessions, targetLevel = prefs.chargeAlertLevel)
                             }
+                            val chargerCmp = remember(repo.sessions) { summarizeChargers(repo.sessions) }
+                            if (chargerCmp != null) {
+                                Spacer(Modifier.height(10.dp))
+                                ChargerComparisonStrip(chargerCmp)
+                            }
                             if (repo.sessions.size >= 2) {
                                 Spacer(Modifier.height(10.dp))
                                 ChargingTrendCard(sessions = repo.sessions)
@@ -596,6 +601,78 @@ private fun WeeklyPillTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+internal data class ChargerTagStat(
+    val tag: String,
+    val count: Int,
+    val avgPeakW: Double?,
+    val avgMaxTempC: Double?
+)
+
+internal data class ChargerComparison(
+    val fastest: ChargerTagStat?,
+    val coolest: ChargerTagStat?
+)
+
+internal fun summarizeChargers(sessions: List<ChargeSession>): ChargerComparison? {
+    val grouped = sessions
+        .filter { it.tag.isNotBlank() }
+        .groupBy { it.tag.trim().lowercase() }
+    if (grouped.size < 2) return null
+    val stats = grouped.values.map { list ->
+        val peaks = list.map { it.peakW }.filter { it > 0.2 }
+        val temps = list.map { it.maxTemp }.filter { it > 1.0 }
+        ChargerTagStat(
+            tag = list.first().tag.trim(),
+            count = list.size,
+            avgPeakW = if (peaks.isEmpty()) null else peaks.average(),
+            avgMaxTempC = if (temps.isEmpty()) null else temps.average()
+        )
+    }
+    val fastest = stats.filter { it.avgPeakW != null }.maxByOrNull { it.avgPeakW!! }
+    val coolest = stats.filter { it.avgMaxTempC != null }.minByOrNull { it.avgMaxTempC!! }
+    if (fastest == null && coolest == null) return null
+    return ChargerComparison(fastest, coolest)
+}
+
+@Composable
+private fun ChargerComparisonStrip(cmp: ChargerComparison) {
+    val sem = batteryColors
+    val items = buildList {
+        cmp.fastest?.let {
+            add(Triple("Fastest", it.tag, "${Calc.fmtNumber(it.avgPeakW ?: 0.0, 0)} W avg" to sem.charging))
+        }
+        cmp.coolest?.let {
+            add(Triple("Coolest", it.tag, "${Calc.fmtTempShort(it.avgMaxTempC, 0)} avg" to sem.healthy))
+        }
+    }
+    if (items.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        items.forEachIndexed { idx, (label, tag, meta) ->
+            val shape = when {
+                items.size == 1 -> RoundedCornerShape(20.dp)
+                idx == 0 -> RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+                else -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 20.dp, bottomEnd = 20.dp)
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Text(tag, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meta.first, style = MaterialTheme.typography.labelSmall.tabular(), color = meta.second, maxLines = 1)
+            }
         }
     }
 }

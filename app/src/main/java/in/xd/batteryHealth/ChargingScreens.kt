@@ -186,7 +186,7 @@ fun ExpandableChargeSessionCard(
                     if (onOpenDetail != null) {
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            SmallTextButton("Full details", onClick = onOpenDetail)
+                            SmallTextButton(if (session.tag.isBlank()) "Details & tag" else "Full details", onClick = onOpenDetail)
                         }
                     }
                 }

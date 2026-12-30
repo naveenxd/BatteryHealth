@@ -74,4 +74,15 @@ class WeeklyComparisonTest {
         assertNull(cmp.avgScreenOnMs)
         assertNull(cmp.avgNightRate)
     }
+
+    @Test
+    fun summarizeChargersComparesTwoOrMoreDistinctTags() {
+        val fast = chargeAt(now - dayMs).copy(tag = "65W GaN", peakW = 50.0, maxTemp = 40.0)
+        val cool = chargeAt(now - 2 * dayMs).copy(tag = "18W", peakW = 18.0, maxTemp = 33.0)
+        assertNull(summarizeChargers(listOf(fast)))
+
+        val cmp = summarizeChargers(listOf(fast, cool))
+        assertEquals("65W GaN", cmp?.fastest?.tag)
+        assertEquals("18W", cmp?.coolest?.tag)
+    }
 }
