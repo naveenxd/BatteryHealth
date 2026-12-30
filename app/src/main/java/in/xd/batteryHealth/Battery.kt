@@ -38,24 +38,33 @@ object BatteryReader {
         return if (scaled in 500.0..30_000.0) scaled.roundToInt() else null
     }
 
-    /** Normalizes driver voltage to millivolts, rejecting corrupt/truncated values (e.g. raw Volts like `3`). */
+    /**
+     * Normalizes driver voltage to millivolts across OEM conventions (µV, mV, cV, dV),
+     * rejecting corrupt/truncated values (e.g. raw integer Volts like `3`, `4`, `8`).
+     */
     internal fun normalizeVoltageMv(raw: Long?): Int? {
         if (raw == null || raw <= 0L) return null
-        val mv = if (raw > 100_000L) raw / 1000L else raw
+        val mv = when {
+            raw > 100_000L -> raw / 1000L
+            raw in 1_500L..15_000L -> raw
+            raw in 280L..480L || raw in 600L..960L -> raw * 10L
+            raw in 28L..48L || raw in 60L..96L -> raw * 100L
+            else -> return null
+        }
         return if (mv in 1_500L..15_000L) mv.toInt() else null
     }
 
     /**
      * Estimates per-cell voltage in mV ONLY when a driver reports truncated integer
-     * Volts (`3`..`5`, e.g. Realme RMX3867 on Android 16) and sysfs is blocked.
-     * Kept separate from [Snapshot.voltageMv] so real voltage chips stay honest.
+     * Volts (`3`..`5` single-cell, `6`..`9` dual-cell, e.g. Realme RMX3867 on Android 16)
+     * and sysfs is blocked. Kept separate from [Snapshot.voltageMv] so real chips stay honest.
      */
     internal fun estimateVoltageMv(
         rawVoltage: Int?,
         level: Int?,
         charging: Boolean
     ): Int? {
-        if (rawVoltage == null || rawVoltage !in 3..5) return null
+        if (rawVoltage == null || rawVoltage !in 3..9) return null
         if (normalizeVoltageMv(rawVoltage.toLong()) != null) return null
         val pct = (level ?: 50).coerceIn(0, 100)
         val curveMv = if (charging) {
@@ -66,8 +75,28 @@ object BatteryReader {
         return when (rawVoltage) {
             3 -> curveMv.coerceIn(3_500, 3_999)
             4 -> curveMv.coerceIn(4_000, 4_450)
-            else -> if (charging) 4_350 else 4_200
+            5 -> if (charging) 4_350 else 4_200
+            6, 7 -> curveMv.coerceIn(3_500, 3_999)
+            else -> curveMv.coerceIn(4_000, 4_450)
         }
+    }
+
+    /** Normalizes driver temperature to °C, supporting tenths (standard) and millidegrees. */
+    internal fun normalizeTempC(raw: Long?): Double? {
+        if (raw == null || raw == Int.MIN_VALUE.toLong() || raw == Int.MAX_VALUE.toLong()) return null
+        val c = if (abs(raw) > 1_000L) raw / 1000.0 else raw / 10.0
+        return if (c in -20.0..95.0) c else null
+    }
+
+    /** Normalizes thermal_zone SoC temperature (handles °C, 0.1 °C, and 0.001 °C scales). */
+    internal fun normalizeCpuTempC(raw: Double?): Double? {
+        if (raw == null || !raw.isFinite()) return null
+        val c = when {
+            abs(raw) > 2_000.0 -> raw / 1000.0
+            abs(raw) > 200.0 -> raw / 10.0
+            else -> raw
+        }
+        return if (c in 10.0..130.0) c else null
     }
 
     private fun firstValidVoltageMv(vararg paths: String): Int? {
@@ -141,8 +170,7 @@ object BatteryReader {
                 val type = File(z, "type").takeIf { it.canRead() }?.readText()?.trim()?.lowercase() ?: continue
                 if (!type.contains("cpu") && !type.contains("soc") && !type.contains("gpu") && !type.contains("ap")) continue
                 val raw = File(z, "temp").takeIf { it.canRead() }?.readText()?.trim()?.toDoubleOrNull() ?: continue
-                val c = if (abs(raw) > 200.0) raw / 1000.0 else raw
-                if (c in -20.0..150.0) return c
+                normalizeCpuTempC(raw)?.let { return it }
             }
             null
         } catch (_: Throwable) { null }
@@ -154,12 +182,16 @@ object BatteryReader {
         cells: Int,
         forceMicro: Boolean,
         autoMicro: Boolean,
-        inverted: Boolean
+        inverted: Boolean,
+        charging: Boolean = true
     ): Double {
         val rawAbs = abs(raw.toLong())
-        val implausibleAsMa = voltageMv != null && voltageMv > 0 &&
-            (rawAbs.toDouble() * voltageMv * cells.coerceAtLeast(1) / 1_000_000.0) > 240.0
-        val useMicro = forceMicro || autoMicro || rawAbs > 100_000L || implausibleAsMa
+        val wattsAsMa = if (voltageMv != null && voltageMv > 0) {
+            rawAbs.toDouble() * voltageMv * cells.coerceAtLeast(1) / 1_000_000.0
+        } else 0.0
+        val implausibleWatts = if (charging) 150.0 else 35.0
+        val implausibleAsMa = wattsAsMa > implausibleWatts
+        val useMicro = forceMicro || autoMicro || rawAbs > 40_000L || implausibleAsMa
         var ma = raw / if (useMicro) 1000.0 else 1.0
         if (inverted) ma = -ma
         return ma
@@ -169,12 +201,17 @@ object BatteryReader {
         return try {
             val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             val raw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
-            if (raw == Int.MIN_VALUE) return null
-            if (abs(raw.toLong()) > 100_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
+            if (raw == Int.MIN_VALUE || raw == Int.MAX_VALUE || abs(raw.toLong()) > 100_000_000L) return null
+            if (abs(raw.toLong()) > 40_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
             val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val volt = normalizeVoltageMv(intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.toLong())
-            val cells = prefs.cells.takeIf { it in 1..2 } ?: if ((volt ?: 0) > 5000) 2 else 1
-            resolveCurrentMa(raw, volt, cells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted)
+            val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val plug = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            val charging = plug != 0 && (status == 2 || status == 5)
+            val rawVolt = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.takeIf { it > 0 }
+            val volt = normalizeVoltageMv(rawVolt?.toLong())
+                ?: estimateVoltageMv(rawVolt, bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }, charging)
+            val cells = prefs.cells.takeIf { it in 1..2 } ?: if ((volt ?: 0) > 5000 || rawVolt in 6..9) 2 else 1
+            resolveCurrentMa(raw, volt, cells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted, charging)
         } catch (_: Throwable) { null }
     }
 
@@ -217,12 +254,17 @@ object BatteryReader {
         return paths.size to readable
     }
 
+    internal fun normalizeChargeCounterUah(raw: Long?, level: Int?): Long? {
+        if (raw == null || raw == Long.MIN_VALUE || raw == Long.MAX_VALUE || raw <= 0L) return null
+        // Some OEM drivers report mAh instead of µAh (< level * 1000).
+        val uah = if (level != null && level > 0 && raw < level.toLong() * 1000L) raw * 1000L else raw
+        // Reject absurd values (>50,000 mAh) that would corrupt capacity history.
+        return uah.takeIf { it in 100_000L..50_000_000L }
+    }
+
     fun readChargeCounterUah(context: Context, level: Int?): Long? = runCatching {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val raw = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
-        if (raw == Long.MIN_VALUE || raw == Long.MAX_VALUE || raw <= 0L) return@runCatching null
-        // Some OEM drivers report mAh instead of µAh (< level * 1000).
-        if (level != null && level > 0 && raw < level.toLong() * 1000L) raw * 1000L else raw
+        normalizeChargeCounterUah(bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER), level)
     }.getOrNull()
 
     fun read(context: Context, prefs: Prefs): Snapshot {
@@ -231,12 +273,13 @@ object BatteryReader {
         val levelIntent = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scaleIntent = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val level: Int? = when {
-            levelIntent >= 0 && scaleIntent > 0 -> (levelIntent * 100f / scaleIntent).roundToInt()
+            levelIntent >= 0 && scaleIntent > 0 -> (levelIntent * 100f / scaleIntent).roundToInt().coerceIn(0, 100)
             else -> bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
         }
         val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)?.takeIf { it >= 0 }
             ?: bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
         val plug = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val charging = plug != 0 && (status == 2 || status == 5)
         val rawVolt = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.takeIf { it > 0 }
         val voltage = normalizeVoltageMv(rawVolt?.toLong())
             ?: firstValidVoltageMv(
@@ -248,30 +291,30 @@ object BatteryReader {
             )
         val tempRaw = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
         val temp: Double? = if (tempRaw != Int.MIN_VALUE) {
-            val t = tempRaw / 10.0
-            if (t in -40.0..120.0) t else null
-        } else readLong("/sys/class/power_supply/battery/temp")?.let { raw ->
-            val t = if (abs(raw) > 200) raw / 10.0 else raw.toDouble()
-            if (t in -40.0..120.0) t else null
+            normalizeTempC(tempRaw.toLong())
+        } else {
+            normalizeTempC(readLong("/sys/class/power_supply/battery/temp"))
         }
         val counterUah = readChargeCounterUah(context, level)
-        val counter = counterUah?.let { (it / 1000L).toInt() }?.takeIf { it > 0 }
+        val counter = counterUah?.let { (it / 1000L).toInt() }?.takeIf { it in 100..30_000 }
         val estimatedVoltage = if (voltage == null) {
-            estimateVoltageMv(rawVolt, level, plug != 0 && (status == 2 || status == 5))
+            estimateVoltageMv(rawVolt, level, charging)
         } else null
         val effectiveVoltage = voltage ?: estimatedVoltage
-        val detectedCells = prefs.cells.takeIf { it in 1..2 } ?: if ((voltage ?: 0) > 5000) 2 else 1
-        val rawCurrent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Int.MIN_VALUE }
+        val detectedCells = prefs.cells.takeIf { it in 1..2 }
+            ?: if ((voltage ?: 0) > 5000 || rawVolt in 6..9) 2 else 1
+        val rawCurrent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            .takeIf { it != Int.MIN_VALUE && it != Int.MAX_VALUE && abs(it.toLong()) <= 100_000_000L }
         val currentMa: Double? = rawCurrent?.let { raw ->
-            if (abs(raw.toLong()) > 100_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
-            resolveCurrentMa(raw, effectiveVoltage, detectedCells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted)
+            if (abs(raw.toLong()) > 40_000L && !prefs.autoCurrentMicro) prefs.autoCurrentMicro = true
+            resolveCurrentMa(raw, effectiveVoltage, detectedCells, prefs.currentMicro, prefs.autoCurrentMicro, prefs.currentInverted, charging)
         }
         val tech = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() }
         val healthFlag = intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, 1) ?: 1
         val chip = readChip(intent)
         val phoneCapacity = readPhoneCapacity(context)
         val original = if (prefs.designMah > 0) prefs.designMah else phoneCapacity
-        val eta = bm.computeChargeTimeRemaining().takeIf { it > 0 }
+        val eta = bm.computeChargeTimeRemaining().takeIf { it in 1_000L..86_400_000L }
         return Snapshot(
             level = level, status = status, plug = plug, voltageMv = voltage, tempC = temp,
             counterMah = counter, currentMa = currentMa, rawCurrentUa = rawCurrent?.toLong(),
@@ -586,6 +629,10 @@ object Calc {
             s.chip.designMah != null && s.capacityMah != null && s.capacityMah > 0 &&
             s.chip.designMah in 1_800..(s.capacityMah * 0.6).toInt() ->
             "Driver reports half-pack capacity (${fmtInt(s.chip.designMah)} mAh) — check cell override on the Charge tab if watts look halved."
+        manualCells == 0 && s.cells == 1 && (s.level ?: 0) >= 90 &&
+            s.counterMah != null && s.capacityMah != null && s.capacityMah >= 3_800 &&
+            s.counterMah in 1_500..(s.capacityMah * 0.58).toInt() ->
+            "Charge counter (${fmtInt(s.counterMah)} mAh at ${s.level}%) looks like one cell of a dual-cell pack — check cell override on the Charge tab."
         else -> null
     }
 
@@ -708,7 +755,7 @@ object Calc {
         // Smooth live current with τ = 20s exponential filter if available, else fall back to snapshot current.
         val liveCurMa = s.currentMa?.let { abs(it) }
         val smoothedMa = if (liveCurMa != null && liveCurMa > 50.0 && session != null && session.samples.size >= 2) {
-            val v = (s.voltageMv ?: 4000).coerceAtLeast(3000)
+            val v = (s.voltageMv ?: s.estimatedVoltageMv ?: 4000).coerceAtLeast(3000)
             var ema = liveCurMa
             val tail = session.samples.takeLast(6)
             var prevT = tail.first().t

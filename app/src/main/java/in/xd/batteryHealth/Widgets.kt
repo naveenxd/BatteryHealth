@@ -430,7 +430,7 @@ class BatteryPillWidget : BaseBatteryWidget() {
                 val eta = Calc.chargeEtaMs(s, repo.activeSession, 100, recentSessions = repo.sessions)
                 val lead = when {
                     eta != null && eta > 0L -> "Full in ${Calc.fmtDurationCompact(eta)}"
-                    s.powerW != null -> "${Calc.fmtNumber(s.powerW!!, if (s.powerW!! >= 10.0) 0 else 1)} W"
+                    s.powerW != null -> "${if (s.powerIsEstimated) "~" else ""}${Calc.fmtNumber(s.powerW!!, if (s.powerW!! >= 10.0) 0 else 1)} W"
                     else -> s.plugLabel
                 }
                 listOfNotNull(lead, tempBit).joinToString(" · ")
@@ -522,7 +522,8 @@ class TelemetryStripWidget : BaseBatteryWidget() {
             s.full -> "Full"
             s.powerW != null -> {
                 val p = s.powerW!!
-                if (p >= 10.0) "${p.roundToInt()}W" else "${Calc.fmtNumber(p, 1)}W"
+                val prefix = if (s.powerIsEstimated) "~" else ""
+                if (p >= 10.0) "$prefix${p.roundToInt()}W" else "$prefix${Calc.fmtNumber(p, 1)}W"
             }
             else -> "—"
         }
@@ -641,7 +642,7 @@ class BatteryDashboardWidget : BaseBatteryWidget() {
             s.full -> "Fully charged"
             charging -> {
                 val p = s.powerW
-                if (p != null) "Charging · ${Calc.fmtNumber(p, if (p >= 10.0) 0 else 1)} W" else "Charging"
+                if (p != null) "Charging · ${if (s.powerIsEstimated) "~" else ""}${Calc.fmtNumber(p, if (p >= 10.0) 0 else 1)} W" else "Charging"
             }
             else -> "On battery"
         }

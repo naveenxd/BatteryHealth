@@ -153,4 +153,45 @@ class CalcTest {
         val missing = snap.copy(estimatedVoltageMv = null)
         assertNull(missing.powerW)
     }
+
+    @Test
+    fun normalizeVoltageHandlesMicroCentiDeciAndDualCell() {
+        assertEquals(4200, BatteryReader.normalizeVoltageMv(4_200_000L))
+        assertEquals(8400, BatteryReader.normalizeVoltageMv(8_400_000L))
+        assertEquals(4200, BatteryReader.normalizeVoltageMv(4200L))
+        assertEquals(4200, BatteryReader.normalizeVoltageMv(420L))
+        assertEquals(8400, BatteryReader.normalizeVoltageMv(840L))
+        assertEquals(4200, BatteryReader.normalizeVoltageMv(42L))
+        assertEquals(8400, BatteryReader.normalizeVoltageMv(84L))
+        assertNull(BatteryReader.normalizeVoltageMv(4L))
+        assertNull(BatteryReader.normalizeVoltageMv(8L))
+        assertNull(BatteryReader.normalizeVoltageMv(0L))
+        assertEquals(4184, BatteryReader.estimateVoltageMv(rawVoltage = 8, level = 97, charging = false))
+        assertEquals(3925, BatteryReader.estimateVoltageMv(rawVoltage = 7, level = 50, charging = false))
+    }
+
+    @Test
+    fun normalizeTempAndCpuTempAndChargeCounterRejectCorruptScales() {
+        assertEquals(35.4, BatteryReader.normalizeTempC(354L)!!, 0.01)
+        assertEquals(35.4, BatteryReader.normalizeTempC(35_400L)!!, 0.01)
+        assertNull(BatteryReader.normalizeTempC(Int.MIN_VALUE.toLong()))
+
+        assertEquals(45.0, BatteryReader.normalizeCpuTempC(450.0)!!, 0.01)
+        assertEquals(52.3, BatteryReader.normalizeCpuTempC(52_300.0)!!, 0.01)
+        assertEquals(48.0, BatteryReader.normalizeCpuTempC(48.0)!!, 0.01)
+        assertNull(BatteryReader.normalizeCpuTempC(0.0))
+
+        assertEquals(4_430_000L, BatteryReader.normalizeChargeCounterUah(4_430_000L, 97))
+        assertEquals(4_430_000L, BatteryReader.normalizeChargeCounterUah(4_430L, 97))
+        assertNull(BatteryReader.normalizeChargeCounterUah(4_430_000_000L, 97))
+        assertNull(BatteryReader.normalizeChargeCounterUah(0L, 50))
+    }
+
+    @Test
+    fun resolveCurrentMaCatchesSingleCellAndDischargeMicroAmps() {
+        // 48,500 uA on a single-cell 3.8 V phone must NOT read as 184 W.
+        assertEquals(48.5, BatteryReader.resolveCurrentMa(48_500, 3800, 1, false, false, false, charging = true), 0.01)
+        // 15,000 uA while discharging on a 3.9 V phone (~58 W as mA) must scale to 15 mA.
+        assertEquals(15.0, BatteryReader.resolveCurrentMa(15_000, 3900, 1, false, false, false, charging = false), 0.01)
+    }
 }

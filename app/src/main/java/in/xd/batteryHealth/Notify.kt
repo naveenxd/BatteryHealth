@@ -132,7 +132,7 @@ object Notifications {
             val powerW = snap.powerW?.takeIf { !snap.full && it > 0.0 }
             val powerPart = when {
                 snap.full -> "Full"
-                powerW != null -> String.format(Locale.US, "%.1f W", powerW)
+                powerW != null -> "${if (snap.powerIsEstimated) "~" else ""}${String.format(Locale.US, "%.1f W", powerW)}"
                 else -> snap.statusLabel
             }
             val etaMs = if (!snap.full && snap.charging) Calc.chargeEtaMs(snap, repo.activeSession, 100, recentSessions = repo.sessions) else null

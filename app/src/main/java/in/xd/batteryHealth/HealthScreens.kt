@@ -130,7 +130,7 @@ fun HealthScreen(
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (isChargingLive) {
-                            val wLabel = s.powerW?.takeIf { it > 0.05 }?.let { " · ${Calc.fmtNumber(it, if (it >= 10) 0 else 1)} W" } ?: ""
+                            val wLabel = s.powerW?.takeIf { it > 0.05 }?.let { " · ${if (s.powerIsEstimated) "~" else ""}${Calc.fmtNumber(it, if (it >= 10) 0 else 1)} W" } ?: ""
                             Pill(
                                 text = "Charging$wLabel",
                                 container = heroInk.copy(alpha = 0.14f),
