@@ -944,6 +944,9 @@ fun WearScreen(repo: AppRepo, onBack: () -> Unit) {
             }
         }
         SectionLabel("Inputs")
+        val projection = remember(health, wear, repo.sessions) {
+            computeHealthProjection(health, wear, repo.sessions)
+        }
         GroupedContainer(3) { i, shape ->
             when (i) {
                 0 -> GroupedActionTile("Reported cycles", shape, value = repo.snapshot.chip.cycles?.toString() ?: "—", showChevron = false)
