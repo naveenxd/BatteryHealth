@@ -55,11 +55,9 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -428,41 +426,19 @@ private fun MainShell(
         val wide = maxWidth >= 600.dp
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.statusBarsPadding().navigationBarsPadding()
-                ) {
-                    Spacer(Modifier.height(16.dp))
-                    MainTab.entries.forEachIndexed { index, t ->
-                        val selected = index == selectedIndex
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { if (selected) onReselect(index) else onTab(index) },
-                            icon = {
-                                Box {
-                                    Icon(if (selected) t.selectedIcon else t.unselectedIcon, contentDescription = t.label)
-                                    if (t == MainTab.Charge && isCharging) {
-                                        Box(
-                                            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp)
-                                                .size(7.dp).clip(CircleShape).background(batteryColors.charging)
-                                        )
-                                    }
-                                }
-                            },
-                            label = if (showLabels) {
-                                { Text(t.label, style = MaterialTheme.typography.labelMedium) }
-                            } else null,
-                            alwaysShowLabel = showLabels,
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        )
-                    }
-                }
+                FloatingExpressiveNavRail(
+                    selectedIndex = selectedIndex,
+                    isCharging = isCharging,
+                    showLabels = showLabels,
+                    onSelect = onTab,
+                    onReselect = onReselect,
+                    onOpenSettings = { open("settings") },
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .fillMaxHeight()
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                )
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     TabContent(repo, selectedIndex, historyFilter, onHistoryFilter, scrollStates, open)
                 }
@@ -509,6 +485,165 @@ private fun TabContent(
             MainTab.Charge -> ChargeScreen(repo, open, scrollStates[1])
             MainTab.Drain -> DrainScreen(repo, open, scrollStates[2])
             MainTab.History -> HistoryScreen(repo, historyFilter, onHistoryFilter, open, scrollStates[3])
+        }
+    }
+}
+
+/** Floating vertical M3 Expressive capsule rail for tablets & wide screens, matching the phone bottom bar. */
+@Composable
+private fun FloatingExpressiveNavRail(
+    selectedIndex: Int,
+    isCharging: Boolean,
+    showLabels: Boolean,
+    onSelect: (Int) -> Unit,
+    onReselect: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val railShape = RoundedCornerShape(32.dp)
+    val railWidth by animateDpAsState(
+        targetValue = if (showLabels) 80.dp else 64.dp,
+        animationSpec = ExpressiveMotion.spatialDefault(),
+        label = "nav-rail-w"
+    )
+    Column(
+        modifier
+            .width(railWidth)
+            .shadow(
+                elevation = 10.dp,
+                shape = railShape,
+                ambientColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f),
+                spotColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f)
+            )
+            .clip(railShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), railShape)
+            .padding(vertical = 14.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (selectedIndex == 0) onReselect(0) else onSelect(0)
+                }
+        ) {
+            ExpressiveShapeBadge(
+                shape = PolarShape.Cookie,
+                bgColor = MaterialTheme.colorScheme.primaryContainer,
+                fgColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                size = 40.dp,
+                icon = Icons.Rounded.Bolt,
+                iconFraction = 0.52f
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MainTab.entries.forEachIndexed { idx, tab ->
+                val selected = idx == selectedIndex
+                val pillBg by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    animationSpec = ExpressiveMotion.effectsDefault(),
+                    label = "rail-pill-$idx"
+                )
+                val iconTint by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = ExpressiveMotion.effectsDefault(),
+                    label = "rail-icon-$idx"
+                )
+                val iconScale by animateFloatAsState(
+                    if (selected) 1.08f else 1f,
+                    animationSpec = ExpressiveMotion.spatialBouncy(),
+                    label = "rail-scale-$idx"
+                )
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (idx != selectedIndex) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(idx)
+                            } else {
+                                onReselect(idx)
+                            }
+                        }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier
+                            .width(if (showLabels) 52.dp else 44.dp)
+                            .height(if (showLabels) 34.dp else 44.dp)
+                            .clip(PillShape)
+                            .background(pillBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp).graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                            )
+                            if (tab == MainTab.Charge && isCharging) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 5.dp, y = (-2).dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(batteryColors.charging)
+                                )
+                            }
+                        }
+                    }
+                    if (showLabels) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenSettings()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Settings,
+                contentDescription = "Settings",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
